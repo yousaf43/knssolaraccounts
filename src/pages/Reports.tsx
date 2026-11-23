@@ -1,6 +1,7 @@
 import { useState, useMemo, useCallback, useRef, useEffect, Fragment } from "react";
 import { BankReconciliationReport } from "@/components/reports/BankReconciliationReport";
 import { CNICSalesReport } from "@/components/reports/CNICSalesReport";
+import { GoogleSheetSync } from "@/components/reports/GoogleSheetSync";
 import { useSortableTables } from "@/hooks/useSortableTables";
 import { Star, ArrowLeft, Download, FileText, CalendarIcon, Filter, ChevronDown, ChevronRight } from "lucide-react";
 import { format } from "date-fns";
@@ -2256,7 +2257,8 @@ function ReportDetail({ report, onBack, monthlySales, kpiData, expenseBreakdown,
             )}
           </>
         )}
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex items-center gap-2 flex-wrap max-w-full">
+          {["037", "085"].includes(report.code) && <GoogleSheetSync />}
           <Button variant="outline" size="sm" className="text-xs gap-1.5" onClick={() => {
             if (!exportVisibleTableCSV(report, dateRange)) exportCSV(report, filteredData, dateRange);
           }}>
