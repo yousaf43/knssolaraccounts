@@ -186,9 +186,30 @@ export function referenceProposalHtml(
 
   const ds = datasheets.map((d, i) => `<section class="pg auto">${head("Technical Datasheet", esc(d.title) + (i && datasheets[i - 1].title === d.title ? " (cont.)" : ""))}<div class="bd ds"><img src="${d.image}" alt=""></div>${foot()}</section>`).join("");
 
-  const back = `<section class="pg cover back"><div class="ctop"><div class="sun1"></div><div class="sun2"></div><div class="sun3"></div><p class="brand">K&amp;S SOLAR ENERGY PVT. LTD.</p><p class="run">Run by Sun.</p>
-    <div class="ttl"><small>THANK YOU</small><h1>Let's power<br>your future<br>with the sun.</h1><p>We look forward to working with you.</p></div></div><div class="stripe"><i></i><i></i><i></i></div>
-    <div class="cfields"><div><small class="o">ADDRESS</small><b>${ADDR}, Pakistan</b></div><div><small class="o">PHONE / WHATSAPP</small><b><a href="https://wa.me/923280454939">${PHONE}</a></b></div><div><small class="t">EMAIL</small><b><a href="mailto:info@knssolar.com.pk">info@knssolar.com.pk</a></b></div><div><small class="t">WEBSITE</small><b><a href="https://knssolar.com.pk">knssolar.com.pk</a></b></div><div><small class="n">SOCIAL</small><b><a href="https://www.facebook.com/KSSolarEnergy">facebook.com/KSSolarEnergy</a></b></div><div><small class="n">REGISTRATIONS</small><b>SECP • AEDB • PEC</b></div></div>
+  const IC = {
+    pin: '<path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6a2.5 2.5 0 0 1 0 5.5z"/>',
+    wa: '<path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.2 14.1c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.3-.7-2.8-1.1-4.5-4-4.7-4.2-.1-.2-1.1-1.5-1.1-2.8s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.4 0 .5l-.4.6-.4.4c-.1.1-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.3 2.4 1.5.3.1.5.1.6-.1l.9-1c.2-.3.4-.2.6-.1l1.9.9c.3.1.5.2.5.3.1.2.1.7-.1 1.3z"/>',
+    mail: '<path d="M3 5h18v14H3z" fill="none" stroke="currentColor" stroke-width="2"/><path d="m3 6 9 7 9-7" fill="none" stroke="currentColor" stroke-width="2"/>',
+    web: '<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" fill="none" stroke="currentColor" stroke-width="1.6"/>',
+    fb: '<path d="M14 8h3V4h-3c-2.8 0-4 1.8-4 4.5V11H7v4h3v7h4v-7h3l1-4h-4V9c0-.6.4-1 1-1z"/>',
+    ig: '<rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17.5" cy="6.5" r="1.3"/>',
+    yt: '<path d="M22 8.2a3 3 0 0 0-2.1-2.1C18 5.6 12 5.6 12 5.6s-6 0-7.9.5A3 3 0 0 0 2 8.2 31 31 0 0 0 1.6 12 31 31 0 0 0 2 15.8a3 3 0 0 0 2.1 2.1c1.9.5 7.9.5 7.9.5s6 0 7.9-.5a3 3 0 0 0 2.1-2.1c.3-1.3.4-2.5.4-3.8s-.1-2.5-.4-3.8zM10 15V9l5.2 3z"/>',
+  };
+  const ico = (k: keyof typeof IC) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">${IC[k]}</svg>`;
+  const L = { map: "https://maps.google.com/?q=Ramzan+Plaza+College+Road+Bhakkar", wa: "https://wa.me/923280454939", tel: "tel:+923280454939", mail: "mailto:info@knssolar.com.pk", web: "https://knssolar.com.pk", fb: "https://www.facebook.com/KSSolarEnergy", ig: "https://www.instagram.com/knssolarenergy", yt: "https://www.youtube.com/@KSSolarEnergy" };
+  const ccard = (k: keyof typeof IC, c: string, label: string, href: string, main: string, sub: string) => `<a class="cc" href="${href}" target="_blank" rel="noreferrer"><div class="cch ${c}"><span>${ico(k)}</span>${label}</div><b>${main}</b><p>${sub}</p></a>`;
+  const soc = (k: keyof typeof IC, c: string, name: string, h: string, href: string) => `<a class="so" href="${href}" target="_blank" rel="noreferrer"><span class="${c}">${ico(k)}</span><div><b>${name}</b><small>${h}</small></div></a>`;
+  const back = `<section class="pg back2">
+    <div class="b2top"><img class="clogo" src="${abs("/portfolio/ks-logo-full.png")}" alt="K&amp;S Solar Energy"><i class="vline"></i><img class="crun" src="${abs("/portfolio/run-by-sun.png")}" alt="Run by Sun"><div class="lsc"><em>Let's Stay</em><strong>CONNECTED</strong></div></div>
+    <div class="stripe"><i></i><i></i><i></i></div>
+    <div class="b2bd">
+      <p class="b2lead">Visit us, call us or follow us online — our team is always ready to help you switch to clean, affordable solar energy.</p>
+      <div class="g2">${ccard("pin", "or", "HEAD OFFICE", L.map, "K&amp;S Solar Energy Pvt. Ltd.", "4-Basement, Ramzan Plaza, College Road, Bhakkar, Punjab, Pakistan")}${ccard("wa", "tl", "CALL / WHATSAPP", L.wa, "+92-328-0454939", "Mon – Sat, 9:00 AM – 6:00 PM • Quick response on WhatsApp")}${ccard("mail", "am", "EMAIL", L.mail, "info@knssolar.com.pk", "Send us your electricity bill for a free savings estimate")}${ccard("web", "nv", "WEBSITE", L.web, "www.knssolar.com.pk", "Projects, products &amp; our latest solar installations")}</div>
+      <div class="socw"><h3>FOLLOW US ON SOCIAL MEDIA</h3><div class="g4">${soc("fb", "fbc", "Facebook", "K&amp;S Solar Energy", L.fb)}${soc("ig", "igc", "Instagram", "@knssolarenergy", L.ig)}${soc("wa", "wac", "WhatsApp", "0328-0454939", L.wa)}${soc("yt", "ytc", "YouTube", "K&amp;S Solar Energy", L.yt)}</div></div>
+      <a class="find" href="${L.map}" target="_blank" rel="noreferrer"><span class="fpin">${ico("pin")}</span><div><b>Find us in Bhakkar</b><p>Ramzan Plaza, College Road — near the main commercial market.</p><p>Free site survey within Bhakkar city; out-of-city surveys on appointment.</p><u>Open in Google Maps →</u></div></a>
+      <div class="b2reg">K&amp;S Solar Energy Pvt. Ltd. &nbsp;|&nbsp; SECP Registered &nbsp;|&nbsp; AEDB Certified &nbsp;|&nbsp; PEC Registered &nbsp;|&nbsp; Proposal ${esc(p.proposalNo)}</div>
+    </div>
+    <div class="b2photo" style="background-image:url('${abs("/portfolio/cover-house.jpg")}')"></div>
     <footer class="ft"><span>${ADDR}</span><span>${PHONE}<br>knssolar.com.pk</span></footer></section>`;
 
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Proposal ${esc(p.proposalNo)}</title>
@@ -243,6 +264,16 @@ ol.kt{padding-left:5mm}ol.kt li{margin-bottom:1.2mm;font-size:9.5px}ol.kt li.red
 .shield{display:flex;align-items:center;justify-content:center;width:15mm;height:15mm;background:#fff;border-radius:2mm 2mm 7mm 7mm;border-bottom:2px solid var(--am)}.shield img{max-width:12mm;max-height:12mm}
 .cphoto{height:122mm;background-size:cover;background-position:center 40%;position:relative}.cshade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(19,41,75,0) 35%,rgba(19,41,75,.92) 88%)}
 .cover .ttl{position:absolute;left:12mm;right:12mm;bottom:9mm;color:#fff}.cover .ttl h1{font-size:32px;margin:1.5mm 0 2mm}.cover .ttl p{font-size:10.5px;color:#E5E7EB}
+.back2{background:#fff}.b2top{height:36mm;display:flex;align-items:center;gap:4mm;padding:0 10mm}.lsc{margin-left:auto;text-align:right;color:var(--nv);line-height:1}.lsc em{display:block;font-size:22px;font-weight:600;color:var(--or)}.lsc strong{font-size:30px;font-weight:800;letter-spacing:.02em}
+.b2bd{padding:9mm 12mm 0}.b2lead{text-align:center;font-size:12px;font-weight:500;color:var(--nv);margin:0 10mm 6mm}
+a.cc{display:block;text-decoration:none;color:var(--ink);border:1px solid var(--ln);background:#FFFBF2;border-radius:3mm;padding:0 0 3.5mm;overflow:hidden}.cch{display:flex;align-items:center;gap:2.5mm;font-size:10px;font-weight:700;letter-spacing:.06em;color:#fff;padding:2mm 4mm;margin-bottom:2.5mm}.cch span{display:flex}.cch.or{background:var(--or)}.cch.tl{background:var(--tl)}.cch.am{background:var(--am);color:var(--nv)}.cch.nv{background:var(--nv)}
+a.cc b{display:block;padding:0 4mm;font-size:14px;color:var(--nv)}a.cc p{padding:1.5mm 4mm 1mm;font-size:9.5px;color:#4B5563}
+.socw{margin-top:8mm;background:var(--cr);border-radius:3mm;padding:4mm}.socw h3{font-size:12px;color:var(--nv);margin-bottom:3mm;font-weight:800}
+a.so{display:flex;align-items:center;gap:2.5mm;background:#fff;border-radius:20mm;padding:2mm 3mm;text-decoration:none;color:var(--nv)}a.so span{display:flex;align-items:center;justify-content:center;width:9mm;height:9mm;border-radius:50%;color:#fff;flex:none}a.so b{display:block;font-size:10px}a.so small{font-size:8px;color:var(--mu)}
+.fbc{background:#1877F2}.igc{background:linear-gradient(45deg,#F58529,#DD2A7B,#8134AF)}.wac{background:#25D366}.ytc{background:#FF0000}
+a.find{display:flex;gap:5mm;align-items:center;margin-top:8mm;background:var(--nv);color:#fff;border-radius:3mm;padding:5mm 6mm;text-decoration:none}.fpin{display:flex;align-items:center;justify-content:center;width:14mm;height:14mm;border-radius:50%;background:var(--am);color:var(--nv);flex:none}.fpin svg{width:8mm;height:8mm}a.find b{font-size:15px}a.find p{font-size:9.5px;color:#D1D5DB}a.find u{font-size:9.5px;color:var(--am);font-weight:600}
+.b2reg{text-align:center;font-size:8.5px;color:var(--mu);margin-top:5mm}
+.b2photo{position:absolute;left:0;right:0;bottom:13mm;height:62mm;background-size:cover;background-position:center 70%;-webkit-mask-image:linear-gradient(180deg,transparent,#000 45%);mask-image:linear-gradient(180deg,transparent,#000 45%)}
 .cfields{display:grid;grid-template-columns:1fr 1fr;gap:9mm 10mm;padding:14mm}.cfields small{display:block;font-size:8px;font-weight:700;letter-spacing:.14em}.cfields small.o{color:var(--or)}.cfields small.t{color:var(--tl)}.cfields small.n{color:var(--nv)}.cfields b{font-size:12.5px;color:var(--nv);overflow-wrap:anywhere}.cfields a{color:var(--nv);text-decoration:none}
 @media screen{body{background:#E5E7EB}.pg{margin:6mm auto;box-shadow:0 2px 12px rgba(0,0,0,.15);background:#fff}.pg.cover{background:var(--cr)}}
 </style></head><body>${cover}${p2}${p3}${p4}${p5}${p6}${p7}${p8}${p9}${p10}${p11}${p12}${ds}${back}</body></html>`;
