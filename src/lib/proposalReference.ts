@@ -1,0 +1,242 @@
+import type { Proposal } from "@/pages/Proposals";
+import { quotationPricing } from "@/lib/proposalOptions";
+import { printableProductFacts } from "@/lib/productSpecs";
+import { CATEGORY_LABEL, DEFAULT_TARIFF, computeSavings, resolveCategory, type TariffRecord } from "@/lib/electricityTariff";
+
+/** Proposal print layout modelled on the supplied K&S reference PDF (navy bands, amber/orange/teal cards, cream panels). */
+const esc = (s: unknown) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const n0 = (n: number) => Math.round(n || 0).toLocaleString("en-PK");
+const pkr = (n: number) => `PKR ${n0(n)}`;
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const SUN = [0.72, 0.82, 1.0, 1.1, 1.18, 1.12, 1.0, 0.98, 1.0, 0.92, 0.8, 0.7];
+const PHONE = "0328-0454939 | 0312-7973333";
+const ADDR = "Basement Ramzan Plaza, College Road, Bhakkar";
+
+export function referenceProposalHtml(
+  p: Proposal,
+  company: { name: string; address: string; phone: string; email: string; logoUrl: string },
+  formatDate: (d: string | Date) => string,
+  _projects: { title: string; customer: string; date: string; detail: string }[] = [],
+  tariff: TariffRecord = DEFAULT_TARIFF,
+  datasheets: { title: string; image: string }[] = []
+) {
+  void company;
+  const pricing = quotationPricing(p);
+  const kw = Number(p.systemKw) || 0;
+  const type = p.systemType === "hybrid" ? "Hybrid" : p.systemType === "off-grid" ? "Off-Grid" : "On-Grid";
+  const hasInv = p.includeInverter !== false && (p.inverterKw || 0) > 0;
+  const bat = p.battery;
+  const batKwh = bat ? bat.units * bat.kwhEach : 0;
+  const units = Array.from({ length: 12 }, (_, i) => Number(p.monthlyUnits?.[i]) || 0);
+  const annualUnits = units.reduce((a, b) => a + b, 0);
+  const hasUsage = annualUnits > 0;
+  const avgUnits = annualUnits / 12;
+  const gen = SUN.map((f) => kw * 4.5 * 30 * f);
+  const annualGen = gen.reduce((a, b) => a + b, 0);
+  const { category } = resolveCategory(p.tariffCategory, p);
+  const sv = computeSavings(units, gen, category, tariff.rates, p.netBilling);
+  const avgBefore = sv.billBefore.reduce((a, b) => a + b, 0) / 12;
+  const avgAfter = sv.billAfter.reduce((a, b) => a + b, 0) / 12;
+  const reduction = avgBefore ? Math.max(0, Math.min(100, Math.round(((avgBefore - avgAfter) / avgBefore) * 100))) : 0;
+  const total = pricing.total || 0;
+  const yearSave = sv.yearSave || 0;
+  const payback = yearSave > 0 ? total / yearSave : 0;
+  const DEG = 0.005, ESC = 0.05, OM = 0.01;
+  let cum = -total, life = 0, pbYear = 0;
+  const cash: number[] = [cum];
+  for (let y = 1; y <= 25; y++) {
+    const s = yearSave * Math.pow(1 + ESC, y - 1) * Math.pow(1 - DEG, y - 1) - total * OM;
+    life += s; cum += s; cash.push(cum);
+    if (!pbYear && cum >= 0) pbYear = y;
+  }
+  const roi = total ? ((life - total) / total) * 100 : 0;
+  const lifeGen = Array.from({ length: 25 }, (_, y) => annualGen * Math.pow(1 - DEG, y)).reduce((a, b) => a + b, 0);
+  const lcoe = lifeGen ? (total * (1 + OM * 25)) / lifeGen : 0;
+  const co2 = annualGen * 0.5 / 1000;
+  const yieldSpec = kw ? annualGen / kw : 0;
+  const cuf = kw ? (annualGen / (kw * 8760)) * 100 : 0;
+  const valid = p.date ? new Date(new Date(p.date).getTime() + p.validDays * 86400000) : null;
+  const site = [p.address, p.city].filter(Boolean).join(", ") || "—";
+  const client = p.companyName ? `${p.customerName} / ${p.companyName}` : p.customerName;
+  const preparedBy = [p.signedName || p.salesExec, p.signedTitle].filter(Boolean).join(", ") || "K&S Solar Energy";
+  const panelKw = (p.panelQty * p.panelWatt) / 1000;
+  const pbTxt = payback ? payback.toFixed(1) : "—";
+
+  const head = (t: string, s: string) => `<header class="hd"><h1>${t}</h1><span>${s}</span></header><div class="stripe"><i></i><i></i><i></i></div>`;
+  const foot = (left = "knssolar.com.pk | @KSSolarEnergy") => `<footer class="ft"><span>${left}</span><span>${PHONE}</span></footer>`;
+  const page = (t: string, s: string, body: string, cls = "") => `<section class="pg ${cls}">${head(t, s)}<div class="bd">${body}</div>${foot()}</section>`;
+  const card = (v: string, l: string, c: string) => `<div class="cd ${c}"><b>${v}</b><span>${l}</span></div>`;
+  const box = (t: string, d: string, c: string) => `<div class="bx ${c}"><b>${t}</b><span>${d}</span></div>`;
+  const h2 = (t: string, c = "or") => `<h2 class="${c}">${t}</h2>`;
+  const tbl = (cols: string[], rows: string[][], cls = "") => `<table class="${cls}"><thead><tr>${cols.map((c) => `<th>${c}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+
+  // Monthly yield bars
+  const maxG = Math.max(...gen, 1);
+  const bars = `<svg viewBox="0 0 560 170" width="100%">${gen.map((g, i) => { const h = (g / maxG) * 120, x = 18 + i * 45; return `<rect x="${x}" y="${140 - h}" width="30" height="${h}" rx="2" fill="${i === 5 || i === 4 ? "#C2410C" : "#F5A623"}"/><text x="${x + 15}" y="${134 - h}" font-size="9" text-anchor="middle" fill="#13294B" font-weight="600">${n0(g)}</text><text x="${x + 15}" y="156" font-size="9" text-anchor="middle" fill="#6B7280">${MONTHS[i]}</text>`; }).join("")}<line x1="10" y1="140" x2="555" y2="140" stroke="#E8DFCF"/></svg>`;
+  // Cumulative cash flow
+  const mn = Math.min(...cash), mx = Math.max(...cash, 1);
+  const cx = (y: number) => 50 + y * 19.6, cy = (v: number) => 170 - ((v - mn) / (mx - mn || 1)) * 150;
+  const fk = (v: number) => (Math.abs(v) >= 1e6 ? (v / 1e6).toFixed(1) + "M" : Math.abs(v) >= 1e3 ? (v / 1e3).toFixed(0) + "k" : n0(v));
+  const cashSvg = `<svg viewBox="0 0 560 195" width="100%">${[0, 1, 2, 3, 4].map((k) => { const v = mn + ((mx - mn) / 4) * k; return `<line x1="50" y1="${cy(v)}" x2="545" y2="${cy(v)}" stroke="#EEE6D8"/><text x="44" y="${cy(v) + 3}" font-size="8" text-anchor="end" fill="#6B7280">${fk(v)}</text>`; }).join("")}<line x1="50" y1="${cy(0)}" x2="545" y2="${cy(0)}" stroke="#13294B" stroke-dasharray="3 3"/><path d="${cash.map((v, y) => `${y ? "L" : "M"}${cx(y)},${cy(v)}`).join(" ")}" fill="none" stroke="#0F766E" stroke-width="2.4"/>${pbYear ? `<circle cx="${cx(pbYear)}" cy="${cy(cash[pbYear])}" r="4" fill="#C2410C"/><text x="${cx(pbYear) + 7}" y="${cy(cash[pbYear]) - 6}" font-size="9" font-weight="700" fill="#C2410C">Payback ≈ ${pbTxt} yrs</text>` : ""}${[0, 5, 10, 15, 20, 25].map((y) => `<text x="${cx(y)}" y="188" font-size="8" text-anchor="middle" fill="#6B7280">Year ${y}</text>`).join("")}</svg>`;
+
+  const equip = [
+    box(`${esc(p.panelBrand)} Solar Panel`, `${p.panelQty} × ${p.panelWatt} Wp = ${panelKw.toFixed(2)} kWp<br>Warranty: ${esc(p.panelWarranty)}`, "am"),
+    hasInv ? box(`${esc(p.inverterBrand)} Inverter`, `${p.inverterKw} kW ${type}<br>Warranty: ${esc(p.inverterWarranty)}`, "orb") : "",
+    bat ? box(`${esc(bat.brand)} Battery`, `${esc(bat.model)} ${esc(bat.type)}<br>${bat.units} × ${bat.kwhEach} kWh = ${batKwh.toFixed(1)} kWh<br>Warranty: ${esc(bat.warranty)}`, "tlb") : "",
+  ].join("");
+  const flow = [`<div class="fl am">Solar Panels<small>${p.panelQty} × ${p.panelWatt} Wp</small></div>`, hasInv ? `<div class="fl or">Inverter<small>${p.inverterKw} kW</small></div>` : "", bat ? `<div class="fl tl">Battery<small>${batKwh.toFixed(1)} kWh</small></div>` : "", `<div class="fl nv">Loads / Grid<small>${p.netBilling ? "Net metering" : "Home / Business"}</small></div>`].filter(Boolean).join('<em>→</em>');
+
+  const facts = (it: Proposal["items"][number]) => { const f = printableProductFacts(it); return f.length ? `<div class="fx">${f.map((x) => esc(x.text)).join(" • ")}</div>` : ""; };
+  const priced = !p.hideItemPrices;
+  const itemRows = pricing.items.map((it) => [`<b>${esc(it.brand)}</b> ${esc(it.description)}${it.priceSource === "missing" ? '<div class="fx">Price pending confirmation</div>' : ""}${it.estimated ? '<div class="fx">Estimated — subject to site survey</div>' : ""}${facts(it)}`, `${it.qty} ${esc(it.unit)}`, ...(priced ? [n0(it.unitPrice ?? 0), n0(it.amount ?? 0)] : [])]);
+  const terms = (p.terms || "").split("\n").map((t) => t.trim()).filter(Boolean);
+
+  const warrantyRows = [["Solar panels", esc(p.panelWarranty), esc(p.panelBrand)], ...(hasInv ? [["Inverter", esc(p.inverterWarranty), esc(p.inverterBrand)]] : []), ...(bat ? [["Battery", esc(bat.warranty), esc(bat.brand)]] : []), ["Installation workmanship", "1 year", "K&amp;S Solar Energy"], ["Free maintenance", "1 year", "K&amp;S Solar Energy"]];
+
+  const cover = `<section class="pg cover">
+    <div class="ctop"><div class="sun1"></div><div class="sun2"></div><div class="sun3"></div>
+      <p class="brand">K&amp;S SOLAR ENERGY PVT. LTD.</p><p class="run">Run by Sun.</p>
+      <div class="ttl"><small>PROPOSAL</small><h1>Solar Energy<br>System<br>Proposal</h1><p>${kw} kW ${type} Solar Power System</p></div></div>
+    <div class="stripe"><i></i><i></i><i></i></div>
+    <div class="cfields">
+      <div><small class="o">PREPARED FOR</small><b>${esc(client || "—")}</b></div><div><small class="o">SITE ADDRESS</small><b>${esc(site)}</b></div>
+      <div><small class="t">PROPOSAL NO.</small><b>${esc(p.proposalNo)}</b></div><div><small class="t">DATE / VALID UNTIL</small><b>${p.date ? formatDate(p.date) : "—"} / ${valid ? formatDate(valid) : "—"}</b></div>
+      <div><small class="n">PROPOSED CAPACITY</small><b>${kw} kW</b></div><div><small class="n">PREPARED BY</small><b>${esc(preparedBy)}</b></div>
+    </div>
+    <footer class="ft"><span>${ADDR}</span><span>${PHONE}<br>knssolar.com.pk</span></footer></section>`;
+
+  const p2 = page("Company Profile", "K&amp;S Solar Energy | Run by Sun.", `
+    <p class="lead">K&amp;S Solar Energy Pvt. Ltd. is a solar energy company based in Bhakkar, Punjab, operating since 2013. We design, supply, install and maintain solar power systems for homes, businesses, industries and agriculture across Punjab and Sindh.</p>
+    <div class="g4">${card("2013", "Operating since", "am")}${card("SECP + AEDB", "Registered", "or")}${card("Punjab + Sindh", "Service area", "tl")}${card("1 Year", "Free maintenance", "nv")}</div>
+    ${h2("Our Product Partners")}<div class="g2">${box("JA Solar", "Direct importer of JA Solar panels.", "am")}${box("Itel Energy", "Authorized dealer and sub-distributor of inverters and lithium batteries.", "tlb")}</div>
+    ${h2("Our Services", "tl")}<div class="pills"><span class="am">Hybrid Systems</span><span class="or">On-Grid Systems</span><span class="tl">Off-Grid Systems</span><span class="nv">Survey, Design and Installation</span><span class="am">Net Metering</span><span class="tl">Solar Washing &amp; Maintenance</span></div>
+    ${h2("Company in Numbers", "nv")}<div class="g3">${card("500+", "Projects completed", "cr o")}${card("10+ MW", "Installed capacity", "cr t")}${card("25+", "Cities served", "cr n")}</div>
+    ${h2("Featured Projects")}<div class="g2">${box("Jamil Flour Mill, Bhakkar", "1.2 Megawatt industrial system", "am")}${box("Fazal Kareem Flour Mill, Behal", "421 kW industrial system", "orb")}${box("Fatima Medical Complex, Bhakkar", "100 kW commercial system", "tlb")}${box("Residential, Bhakkar", "15 kW On-Grid home system", "nvb")}</div>`);
+
+  const p3 = page("Executive Summary", "K&amp;S Solar Energy | Run by Sun.", `
+    <p class="lead">K&amp;S Solar Energy Pvt. Ltd. proposes to design, supply, install and commission a <b>${kw} kW ${type}</b> solar power system at <b>${esc(site)}</b> for <b>${esc(client)}</b>. ${hasUsage ? `The system is sized against your average consumption of <b>${n0(avgUnits)} units</b> per month` : "The system is sized"} to cut your bill and protect you from future tariff increases.</p>
+    ${h2("Key Figures")}<div class="g3">${card(pkr(avgBefore), "Average monthly bill", "cr")}${card(`${kw} kW`, "Proposed system size", "am")}${card(`${n0(annualGen)} kWh`, "Estimated annual generation", "tl")}${card(`${reduction}%`, "Estimated bill reduction", "cr")}${card(pkr(total), "Total investment", "nv")}${card(`${pbTxt} years`, "Estimated payback", "or")}</div>
+    ${h2("Why Choose K&amp;S Solar Energy", "tl")}<div class="g2">${box("Direct importer", "Direct importer of JA Solar panels.", "am")}${box("Authorized dealer", "Authorized dealer and sub-distributor of Itel Energy inverters and lithium batteries.", "tlb")}${box("Registered company", "SECP and AEDB registered, operating since 2013.", "orb")}${box("One year free maintenance", "After-sales support across Punjab and Sindh.", "nvb")}</div>
+    ${h2("System at a Glance", "nv")}<div class="flow">${flow}</div>`);
+
+  const p4 = page("Client and Site<br>Understanding", "Survey and Load<br>Analysis", `
+    <div class="g2 top">${tbl(["Client Details", ""], [["Client", esc(p.customerName || "—")], ["Organization", esc(p.companyName || "—")], ["Contact", esc(p.phone || "—")], ["Site address", esc(site)], ["Connection", esc(CATEGORY_LABEL[category] || category)], ["Electricity provider", esc(p.disco || "—")], ["Reference no.", esc(p.proposalNo)]], "kv")}
+    ${tbl(["Site Survey", ""], [["System type", type], ["Mounting", esc(p.structureType || "—")], ["Structures", String(p.structureQty || "—")], ["Earthing", p.earthing ? "Included" : "As required"], ["Net metering", p.netBilling ? "Yes" : "No"], ["Survey date", p.date ? formatDate(p.date) : "—"]], "kv")}</div>
+    ${h2("Electricity Consumption")}${tbl(["Month", "Units (kWh)", "Bill (PKR)"], [...MONTHS.map((m, i) => [m, units[i] ? n0(units[i]) : "—", sv.billBefore[i] ? n0(sv.billBefore[i]) : "—"]), ["<b>Average</b>", `<b>${n0(avgUnits)}</b>`, `<b>${n0(avgBefore)}</b>`]], "sm")}
+    ${h2("Client Objectives", "tl")}<div class="g3">${card("Reduce monthly electricity bill", "", "am s")}${card(bat || p.systemType !== "on-grid" ? "Backup during load-shedding" : "Protection from tariff increases", "", "tl s")}${card(p.netBilling ? "Export surplus via net metering" : "Run day-time loads on solar", "", "or s")}</div>`);
+
+  const p5 = page("Proposed Solution", `${kw} kW ${type}`, `
+    <p class="lead">Based on the survey and load analysis, we recommend a <b>${kw} kW</b> system built around ${esc(p.panelBrand)} panels${hasInv ? `, an ${esc(p.inverterBrand)} ${type.toLowerCase()} inverter` : ""}${bat ? ` and ${esc(bat.brand)} ${batKwh.toFixed(1)} kWh battery backup` : ""}.</p>
+    ${h2("System Flow")}<div class="flow">${flow}</div>
+    ${h2("Design Summary")}${tbl(["Parameter", "Specification"], [["DC array capacity", `${panelKw.toFixed(2)} kWp`], ["Panel configuration", `${p.panelQty} × ${p.panelWatt} Wp ${esc(p.panelBrand)}`], ...(hasInv ? [["Inverter", `${p.inverterKw} kW ${esc(p.inverterBrand)} (${type})`]] : []), ...(bat ? [["Battery storage", `${bat.units} × ${bat.kwhEach} kWh ${esc(bat.type)}`]] : []), ["Mounting structure", `${esc(p.structureType || "—")} (${p.structureQty || 0} structures)`], ["DC and AC protection", "Isolators, fuses, SPD, MCB / breakers"], ["Earthing and lightning arrestor", p.earthing ? "Included" : "Optional"], ["Monitoring", "WiFi / data logger"]])}
+    ${h2("Main Equipment")}<div class="g3">${equip}</div>`);
+
+  const p6 = page("Performance and Savings", "Estimates for planning", `
+    <p class="lead">The system is expected to generate about <b>${n0(annualGen)} kWh</b> in its first year. Output declines slowly as panels age and varies with season, temperature, dust and cloud cover.</p>
+    ${h2("Monthly Bill: Before and After")}<div class="g2">${card(pkr(avgBefore), "Current average bill", "nv big")}${card(pkr(avgAfter), "Estimated bill after solar", "am big")}</div>
+    ${h2("Expected Generation", "tl")}${tbl(["Parameter", "Value"], [["Average daily generation", `${n0(annualGen / 365)} kWh`], ["Average monthly generation", `${n0(annualGen / 12)} kWh`], ["Annual generation (Year 1)", `${n0(annualGen)} kWh`], ["Solar coverage of consumption", hasUsage ? `${Math.min(100, Math.round((annualGen / annualUnits) * 100))}%` : "—"], ["Annual panel degradation", "0.5%"], ["25-year cumulative generation", `${n0(lifeGen)} kWh`]])}
+    ${h2("Return on Investment")}<div class="g4">${card(pkr(sv.monthSave), "Monthly savings", "cr")}${card(pkr(yearSave), "Annual savings", "am")}${card(`${pbTxt} years`, "Payback period", "tl")}${card(pkr(life), "25-year savings", "or")}</div>
+    <p class="note">Savings depend on tariff (${esc(CATEGORY_LABEL[category] || category)}), consumption pattern and applicable net billing terms at the time of operation. Figures are estimates, not guarantees.</p>`);
+
+  const p7 = page("Energy Yield and Impact", "Estimates for planning", `
+    <p class="lead">Energy yield is estimated using site irradiance for Punjab, tilt, shading and typical system losses.</p>
+    ${h2("Monthly Energy Profile (kWh)")}${bars}
+    ${h2("Yield Indicators", "tl")}<div class="g4">${card(n0(yieldSpec), "Specific yield, kWh/kWp/year", "am")}${card("80%", "Performance ratio", "cr")}${card(`${cuf.toFixed(1)}%`, "Capacity utilisation factor", "tl")}${card(`${n0(annualGen)} kWh`, "Year-1 generation", "nv")}</div>
+    ${tbl(["Confidence level", "Annual yield", "Meaning"], [["P50", `${n0(annualGen)} kWh`, "Exceeded in 50% of years"], ["P90", `${n0(annualGen * 0.92)} kWh`, "Exceeded in 90% of years"], ["Total system losses", "≈ 20%", "Soiling, temperature, wiring, inverter"]])}
+    ${h2("Environmental Impact", "tl")}<div class="g4">${card(`${co2.toFixed(1)} t`, "CO₂ avoided per year", "tl")}${card(`${(co2 * 25).toFixed(0)} t`, "CO₂ avoided over 25 years", "cr")}${card(n0(co2 * 45), "Equivalent trees planted", "am")}${card("0.5", "Grid factor, kgCO₂/kWh", "nv")}</div>
+    <p class="note">Supports UN Sustainable Development Goals 7 (Affordable and Clean Energy) and 13 (Climate Action).</p>`);
+
+  const p8 = page("Financial Analysis", "25-year view", `
+    ${h2("Cumulative Cash Flow and Payback")}${cashSvg}
+    <p class="note">Illustrative model: tariff escalation 5%, panel degradation 0.5% per year, O&amp;M 1% of cost per year.</p>
+    <div class="g4">${card(`${pbTxt} yrs`, "Simple payback", "am")}${card(pbYear ? `${pbYear} yrs` : "—", "Cash payback with escalation", "cr")}${card(`${n0(roi)}%`, "25-year ROI", "tl")}${card(pkr(life - total), "Net 25-year gain", "nv")}${card(`PKR ${lcoe.toFixed(1)}`, "LCOE per kWh", "or")}${card(pkr(yearSave), "Year-1 savings", "am")}${card(pkr(sv.monthSave), "Monthly savings", "cr")}${card(`PKR ${(sv.avgRate || 0).toFixed(1)}`, "Avg grid rate per unit", "tl")}</div>
+    ${h2("Assumptions")}${tbl(["Assumption", "Value"], [["Analysis period", "25 years"], ["Electricity tariff escalation", "5% per year"], ["Panel degradation", "0.5% per year"], ["Annual O&amp;M cost", "1% of system cost"], ["Tariff category", esc(CATEGORY_LABEL[category] || category)], ["Net metering", p.netBilling ? "Included" : "Not included"]])}`);
+
+  const p9 = `<section class="pg auto">${head("Commercial Offer", `Quotation No. ${esc(p.proposalNo)}`)}<div class="bd">
+    ${tbl(priced ? ["Item", "Qty", "Unit (PKR)", "Amount (PKR)"] : ["Item", "Qty"], itemRows, "qt")}
+    <div class="totbar"><span>Total Investment</span><b>${pkr(total)}</b></div>
+    ${h2("Payment Terms")}<div class="g4 pay">${card("70%", "Advance with order", "pa")}${card("20%", "Material delivery", "pb")}${card("10%", "Installation complete", "pc")}${card(esc(p.paymentMethod || "Bank / Cash"), "Payment method", "pd")}</div>
+    ${p.delivery ? `<p class="note"><b>Delivery:</b> ${esc(p.delivery)}</p>` : ""}
+    ${terms.length ? `${h2("Terms and Conditions", "nv")}<ol class="kt">${terms.map((t) => `<li${t.startsWith("!") ? ' class="red"' : ""}>${esc(t.replace(/^!\s*/, ""))}</li>`).join("")}</ol>` : ""}
+    <div class="sig"><div>For the Client: ${esc(p.customerName)}, Date</div><div>For K&amp;S Solar Energy: ${esc(preparedBy)}${p.signedPhone ? ` (${esc(p.signedPhone)})` : ""}</div></div>
+  </div>${foot()}</section>`;
+
+  const gRows: [string, number, number, string][] = [["Contract and advance", 0, 1, "am"], ["Design and approvals", 1, 2, "or"], ["Procurement and shipping", 1, 3, "tl"], ["Civil works and structure", 3, 2, "nv"], ["Panels and electrical install", 4, 2, "am"], ["Testing and commissioning", 6, 1, "or"], ["Grid connection / net metering", 6, 4, "tl"], ["Handover and training", 10, 1, "nv"]];
+  const gantt = `<table class="gt"><thead><tr><th>Activity</th>${Array.from({ length: 12 }, (_, i) => `<th>W${i + 1}</th>`).join("")}</tr></thead><tbody>${gRows.map(([l, s, d, c]) => `<tr><td>${l}</td>${Array.from({ length: 12 }, (_, i) => `<td>${i >= s && i < s + d ? `<i class="${c}"></i>` : ""}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+  const p10 = page("Delivery and Operations", "Schedule, O&amp;M and risks", `
+    ${h2("Project Schedule")}${gantt}<p class="note">Indicative 12-week plan; the final schedule is confirmed at contract signing.</p>
+    ${h2("Operations and Maintenance", "tl")}${tbl(["Service", "Frequency"], [["Module cleaning", "Every 2–3 weeks, by site dust level"], ["Electrical and structural inspection", "Quarterly"], [bat ? "Inverter and battery health check" : "Inverter health check", "Semi-annual"], ["Remote performance monitoring", "Continuous"], ["Fault response time", "24–48 hours"]])}
+    ${h2("Key Risks and Mitigation")}${tbl(["Risk", "Mitigation"], [["Material delay", "Early ordering from own import stock and partners"], ["Bad weather", "Schedule buffer; work-at-height safety rules"], ["Grid approval delay", "Application filed early; documents prepared in advance"], ["Future shading", "Shading analysis and design margin"]])}`);
+
+  const p11 = page("Standards, Quality and FAQ", "International practice", `
+    ${h2("Applicable Standards")}${tbl(["Area", "Standard"], [["PV modules: design qualification", "IEC 61215"], ["PV modules: safety", "IEC 61730"], ["Inverters: safety", "IEC 62109-1 / 62109-2"], ["PV system documentation and commissioning", "IEC 62446-1"], ["PV installation wiring and protection", "IEC 60364-7-712"], ["Lightning protection", "IEC 62305"]])}
+    <p class="note">Final list is confirmed against product datasheets and the local grid code.</p>
+    ${h2("Quality, Safety and Handover", "tl")}<div class="g3">${card("Quality", "Certified, tested equipment", "am")}${card("Health and safety", "Trained crew, safety gear", "tl")}${card("Insurance", "Transit and installation cover", "nv")}</div>
+    <p class="note"><b>Handover documents:</b> as-built drawings, test and commissioning reports, datasheets and warranty certificates, O&amp;M manual, monitoring access.</p>
+    ${h2("Frequently Asked Questions")}<div class="faq"><p><b>How often should panels be cleaned?</b> Every 2–3 weeks depending on dust.</p><p><b>Can the system be expanded later?</b> Yes, subject to inverter capacity and roof area.</p><p><b>Does it work on cloudy days?</b> Yes, at reduced output${bat ? "; the battery covers backup" : ""}.</p><p><b>Who do I call for service?</b> K&amp;S support: ${PHONE}.</p></div>`);
+
+  const steps = [["Contract and advance", "am"], ["Design approval", "cr"], ["Material delivery", "cr"], ["Structure and panels", "cr"], [hasInv ? "Inverter and wiring" : "Wiring", "cr"], ["Testing and commissioning", "cr"], ["Handover and training", "cr"], ["≈ 2–3 weeks", "or"]];
+  const p12 = page("Timeline, Warranty and<br>Terms", "One year free<br>maintenance", `
+    ${h2("Implementation Plan")}<div class="g4 steps">${steps.map(([t, c], i) => `<div class="cd ${c}"><b>${i < 7 ? i + 1 : "⏱"}</b><span>${t}</span></div>`).join("")}</div>
+    ${h2("Warranty and Support", "tl")}${tbl(["Component", "Warranty", "Provided by"], warrantyRows)}
+    ${h2("Scope of Work", "nv")}<div class="g2">${card("Included", "All listed equipment • Installation and commissioning • Client training and handover documents • 1-year free maintenance", "tl s l")}${card("Excluded", "Roof repair or civil work • Main distribution board upgrade • DISCO fees and taxes not listed • Removal of shading objects", "or s l")}</div>
+    ${h2("Key Terms")}<ol class="kt"><li>Valid until ${valid ? formatDate(valid) : "—"}; prices may change after expiry.</li><li>Work starts after the advance payment and signed acceptance.</li><li>Ownership of materials passes to the client on full payment.</li><li>Scope changes are quoted separately and agreed in writing.</li><li>Generation and savings figures are estimates, not guarantees.</li></ol>`);
+
+  const ds = datasheets.map((d, i) => `<section class="pg auto">${head("Technical Datasheet", esc(d.title) + (i && datasheets[i - 1].title === d.title ? " (cont.)" : ""))}<div class="bd ds"><img src="${d.image}" alt=""></div>${foot()}</section>`).join("");
+
+  const back = `<section class="pg cover back"><div class="ctop"><div class="sun1"></div><div class="sun2"></div><div class="sun3"></div><p class="brand">K&amp;S SOLAR ENERGY PVT. LTD.</p><p class="run">Run by Sun.</p>
+    <div class="ttl"><small>THANK YOU</small><h1>Let's power<br>your future<br>with the sun.</h1><p>We look forward to working with you.</p></div></div><div class="stripe"><i></i><i></i><i></i></div>
+    <div class="cfields"><div><small class="o">ADDRESS</small><b>${ADDR}, Pakistan</b></div><div><small class="o">PHONE / WHATSAPP</small><b><a href="https://wa.me/923280454939">${PHONE}</a></b></div><div><small class="t">EMAIL</small><b><a href="mailto:info@knssolar.com.pk">info@knssolar.com.pk</a></b></div><div><small class="t">WEBSITE</small><b><a href="https://knssolar.com.pk">knssolar.com.pk</a></b></div><div><small class="n">SOCIAL</small><b><a href="https://www.facebook.com/KSSolarEnergy">facebook.com/KSSolarEnergy</a></b></div><div><small class="n">REGISTRATIONS</small><b>SECP • AEDB • PEC</b></div></div>
+    <footer class="ft"><span>${ADDR}</span><span>${PHONE}<br>knssolar.com.pk</span></footer></section>`;
+
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Proposal ${esc(p.proposalNo)}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+@page{size:A4;margin:0}
+.pg:last-child{page-break-after:auto;break-after:auto}
+:root{--nv:#13294B;--am:#F5A623;--or:#C2410C;--tl:#0F766E;--cr:#FFF7E8;--ln:#EEE6D8;--ink:#1F2937;--mu:#6B7280}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{font-family:Poppins,"Segoe UI",Arial,sans-serif;color:var(--ink);font-size:10.5px;line-height:1.5}
+.pg{width:210mm;height:296mm;position:relative;overflow:hidden;page-break-after:always;break-after:page;display:flex;flex-direction:column}
+.pg.auto{height:auto;min-height:296mm;overflow:visible}
+.hd{background:var(--nv);color:#fff;display:flex;justify-content:space-between;align-items:center;padding:9mm 14mm 7mm}
+.hd h1{font-size:22px;font-weight:700;line-height:1.25}.hd span{color:var(--am);font-size:9px;font-weight:600;text-align:right;line-height:1.35}
+.stripe{display:flex;height:2.4mm}.stripe i{flex:1;background:var(--am)}.stripe i+i{background:var(--or)}.stripe i+i+i{background:var(--tl)}
+.bd{flex:1;padding:8mm 14mm 22mm}
+.ft{position:absolute;left:0;right:0;bottom:0;height:13mm;background:var(--nv);color:#E5E7EB;display:flex;justify-content:space-between;align-items:center;padding:0 14mm;font-size:8.5px;text-align:right}
+.pg.auto .ft{position:static;margin-top:auto}
+.lead{font-size:10.5px;margin-bottom:5mm;color:#374151}
+h2{font-size:14px;font-weight:700;margin:6mm 0 2.8mm}h2.or{color:var(--or)}h2.tl{color:var(--tl)}h2.nv{color:var(--nv)}
+.g2,.g3,.g4{display:grid;gap:3mm}.g2{grid-template-columns:1fr 1fr}.g3{grid-template-columns:repeat(3,1fr)}.g4{grid-template-columns:repeat(4,1fr)}.g2.top{align-items:start}
+.cd{border-radius:2.5mm;padding:3.5mm 4mm;min-height:19mm;display:flex;flex-direction:column;justify-content:center;break-inside:avoid}
+.cd b{font-size:16px;font-weight:700;line-height:1.2}.cd span{font-size:8.5px;font-weight:600;margin-top:1mm;line-height:1.35}
+.cd.am{background:var(--am);color:var(--nv)}.cd.or{background:var(--or);color:#fff}.cd.tl{background:var(--tl);color:#fff}.cd.nv{background:var(--nv);color:#fff}.cd.cr{background:var(--cr);color:var(--nv)}
+.cd.cr.o b{color:var(--or)}.cd.cr.t b{color:var(--tl)}.cd.cr.n b{color:var(--nv)}
+.cd.s b{font-size:11px}.cd.l span{font-size:9.5px;font-weight:500;margin-top:2mm}.cd.big b{font-size:22px}.cd.big{min-height:24mm}
+.bx{border:1.6px solid var(--am);background:#FFFBF2;border-radius:2.5mm;padding:3.5mm 4mm;break-inside:avoid}.bx b{display:block;font-size:11.5px;color:var(--nv);margin-bottom:1mm}.bx span{font-size:9px;color:#4B5563}
+.bx.orb{border-color:var(--or)}.bx.tlb{border-color:var(--tl);background:#fff}.bx.nvb{border-color:var(--nv);background:#fff}
+.pills{display:flex;flex-wrap:wrap;gap:2.5mm}.pills span{border:1.6px solid var(--am);background:#FFFBF2;border-radius:20mm;padding:1.6mm 4mm;font-size:9px;font-weight:600;color:var(--nv)}.pills .or{border-color:var(--or)}.pills .tl{border-color:var(--tl)}.pills .nv{border-color:var(--nv);background:#fff}
+table{width:100%;border-collapse:collapse;font-size:9.5px}th{background:var(--nv);color:#fff;text-align:left;font-weight:600;padding:2mm 3mm}td{padding:1.8mm 3mm;border-bottom:1px solid var(--ln)}tbody tr:nth-child(even) td{background:#FFFBF2}tr{break-inside:avoid}
+table.kv td:first-child{color:var(--mu);width:42%}table.sm td{padding:1.2mm 3mm}
+table.qt td:nth-child(n+2),table.qt th:nth-child(n+2){text-align:right;white-space:nowrap}.fx{font-size:8px;color:var(--mu);margin-top:.6mm}
+.totbar{margin-top:4mm;background:var(--am);border-radius:2.5mm;display:flex;justify-content:space-between;align-items:center;padding:4mm 6mm;color:var(--nv);font-weight:700;font-size:13px}.totbar b{font-size:20px}
+.pay .cd{background:#fff;color:var(--nv);border-top:4px solid var(--am);border-radius:0 0 2mm 2mm;box-shadow:0 0 0 1px var(--ln)}.pay .pb{border-top-color:var(--or)}.pay .pc{border-top-color:var(--tl)}.pay .pd{border-top-color:var(--nv)}.pay .pd b{font-size:11px}
+.flow{display:flex;align-items:center;gap:3mm}.flow em{font-style:normal;color:var(--mu);font-size:14px}.fl{flex:1;border-radius:2.5mm;padding:3mm;text-align:center;font-weight:700;font-size:10.5px}.fl small{display:block;font-weight:500;font-size:8.5px}
+.fl.am{background:var(--am);color:var(--nv)}.fl.or{background:var(--or);color:#fff}.fl.tl{background:var(--tl);color:#fff}.fl.nv{background:var(--nv);color:#fff}
+.note{font-size:8.5px;color:var(--mu);font-style:italic;margin-top:2mm}
+.gt{font-size:8px}.gt th{padding:1.4mm 1mm;text-align:center}.gt th:first-child{text-align:left}.gt td{padding:1mm;border-bottom:1px solid var(--ln)}.gt td:first-child{white-space:nowrap;width:40mm}.gt i{display:block;height:3mm;border-radius:1mm}.gt i.am{background:var(--am)}.gt i.or{background:var(--or)}.gt i.tl{background:var(--tl)}.gt i.nv{background:var(--nv)}
+.steps .cd b{font-size:15px}.steps .cd span{font-size:9px}
+.faq p{margin-bottom:1.8mm;font-size:9.5px}.faq b{color:var(--nv)}
+ol.kt{padding-left:5mm}ol.kt li{margin-bottom:1.2mm;font-size:9.5px}ol.kt li.red{color:var(--or);font-weight:600}
+.sig{display:flex;gap:10mm;margin-top:16mm}.sig div{flex:1;border-top:1.5px solid var(--nv);padding-top:2mm;font-weight:600;color:var(--nv);font-size:9.5px}
+.ds{display:flex;justify-content:center}.ds img{max-width:100%;max-height:240mm;object-fit:contain}
+.cover{background:var(--cr)}
+.ctop{background:var(--nv);color:#fff;height:135mm;position:relative;overflow:hidden;padding:14mm 14mm 0}
+.sun1{position:absolute;right:-28mm;top:-42mm;width:125mm;height:125mm;border-radius:50%;background:#2B4A7A}.sun2{position:absolute;right:-10mm;top:-25mm;width:90mm;height:90mm;border-radius:50%;background:var(--am)}.sun3{position:absolute;right:5mm;top:-10mm;width:60mm;height:60mm;border-radius:50%;background:#FFD36B}
+.brand{font-size:10px;font-weight:700;letter-spacing:.18em;position:relative}.run{color:var(--am);font-size:9px;position:relative}
+.ttl{position:absolute;left:14mm;bottom:16mm;right:60mm}.ttl small{color:var(--am);font-weight:700;letter-spacing:.2em;font-size:9px}.ttl h1{font-size:38px;font-weight:700;line-height:1.12;margin:2mm 0 4mm}.ttl p{font-size:12px;color:#D1D5DB}
+.cfields{display:grid;grid-template-columns:1fr 1fr;gap:9mm 10mm;padding:14mm}.cfields small{display:block;font-size:8px;font-weight:700;letter-spacing:.14em}.cfields small.o{color:var(--or)}.cfields small.t{color:var(--tl)}.cfields small.n{color:var(--nv)}.cfields b{font-size:12.5px;color:var(--nv);overflow-wrap:anywhere}.cfields a{color:var(--nv);text-decoration:none}
+@media screen{body{background:#E5E7EB}.pg{margin:6mm auto;box-shadow:0 2px 12px rgba(0,0,0,.15);background:#fff}.pg.cover{background:var(--cr)}}
+</style></head><body>${cover}${p2}${p3}${p4}${p5}${p6}${p7}${p8}${p9}${p10}${p11}${p12}${ds}${back}</body></html>`;
+}

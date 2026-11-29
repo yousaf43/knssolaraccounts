@@ -1,5 +1,6 @@
 import type { Proposal } from "@/pages/Proposals";
 import proposalCoverTemplate from "@/assets/proposal-cover-template.png";
+import { referenceProposalHtml } from "@/lib/proposalReference";
 import { quotationPricing } from "@/lib/proposalOptions";
 import { printableProductFacts } from "@/lib/productSpecs";
 import { CATEGORY_LABEL, DEFAULT_TARIFF, computeSavings, resolveCategory, type TariffRecord } from "@/lib/electricityTariff";
@@ -25,7 +26,7 @@ const FEATURED = [
   { title: "Mr. Jhanzab Niazi's Home", place: "Bhakkar", size: "15 kW On-Grid", img: "/portfolio/project-jhanzab.jpg" },
 ];
 
-export function proposalHtml(
+export function legacyProposalHtml(
   p: Proposal,
   company: { name: string; address: string; phone: string; email: string; logoUrl: string },
   formatDate: (d: string | Date) => string,
@@ -877,6 +878,8 @@ document.fonts.ready.then(function(){
 
   return html;
 }
+
+export const proposalHtml = referenceProposalHtml;
 
 export function printProposal(
   loadDatasheets: () => Promise<{ pages: { title: string; image: string }[] }>,
