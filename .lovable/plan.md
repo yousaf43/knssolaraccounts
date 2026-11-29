@@ -1,6 +1,8 @@
 # Proposal Datasheets (Panels, Inverters, Batteries, VFD)
 
 ## What you will get
+- **Har product aur har company ki alag datasheet**: datasheet inventory ke har item (brand + model) ke saath save hogi. Jaise "Longi 585W" ki alag, "JA 605W" ki alag, "Growatt 10kW" ki alag. Proposal mein jo product select hoga, sirf usi ki datasheet lagegi.
+- Ek product ki ek se zyada files bhi rakh saken (jaise datasheet + warranty sheet), aur purani file replace kar saken.
 - **Inventory > product**: a new "Datasheet" upload (PDF or photo) for each product. Upload once, reuse in every proposal.
 - **Proposal form**: each item line shows a "Datasheet attached" badge when its product has one. A checkbox per proposal: "Attach datasheets" (on by default).
 - **Proposal PDF/print**: after the quotation, a "Technical Datasheets" section is added. Every PDF datasheet page prints as its own A4 page with a small heading (category + product name). Order: Solar Panels, Inverters, Batteries, VFD, others.
