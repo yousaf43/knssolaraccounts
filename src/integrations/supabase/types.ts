@@ -1033,6 +1033,44 @@ export type Database = {
         }
         Relationships: []
       }
+      product_datasheets: {
+        Row: {
+          company_id: string | null
+          created_at: string
+          file_name: string
+          file_path: string
+          id: string
+          inventory_id: string
+          user_id: string | null
+        }
+        Insert: {
+          company_id?: string | null
+          created_at?: string
+          file_name: string
+          file_path: string
+          id?: string
+          inventory_id: string
+          user_id?: string | null
+        }
+        Update: {
+          company_id?: string | null
+          created_at?: string
+          file_name?: string
+          file_path?: string
+          id?: string
+          inventory_id?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "product_datasheets_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           avatar_url: string | null

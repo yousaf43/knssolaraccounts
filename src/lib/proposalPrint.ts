@@ -30,7 +30,8 @@ export function proposalHtml(
   company: { name: string; address: string; phone: string; email: string; logoUrl: string },
   formatDate: (d: string | Date) => string,
   projects: { title: string; customer: string; date: string; detail: string }[] = [],
-  tariff: TariffRecord = DEFAULT_TARIFF
+  tariff: TariffRecord = DEFAULT_TARIFF,
+  datasheets: { title: string; image: string }[] = []
 ) {
   const pricing = quotationPricing(p);
   const abs = (u: string) => (u.startsWith("http") ? u : `${window.location.origin}${u}`);
@@ -762,6 +763,7 @@ ${(() => {
   </div>
 </div>
 
+${datasheets.map((d, n) => `<div class="page ds-page" style="display:flex;flex-direction:column;align-items:center;padding:6mm"><div style="width:100%;display:flex;justify-content:space-between;font-size:11px;font-weight:800;color:#0B2E5B;border-bottom:2px solid #F2B33D;padding-bottom:2mm;margin-bottom:3mm"><span>${n === 0 || datasheets[n - 1].title !== d.title ? "TECHNICAL DATASHEET" : "TECHNICAL DATASHEET (cont.)"}</span><span>${esc(d.title)}</span></div><img src="${d.image}" alt="" style="max-width:100%;max-height:255mm;object-fit:contain"></div>`).join("")}
 <div class="page ct-page">
 <style>
   .ct-page{position:relative;overflow:hidden;background:#fff;color:#0B2E5B;border-radius:6px;display:flex;flex-direction:column;min-height:270mm}
@@ -849,15 +851,24 @@ document.fonts.ready.then(function(){
   return html;
 }
 
-export function printProposal(...args: Parameters<typeof proposalHtml>) {
-  const html = proposalHtml(...args);
+export function printProposal(
+  loadDatasheets: () => Promise<{ pages: { title: string; image: string }[] }>,
+  ...args: Parameters<typeof proposalHtml>
+) {
+  // Open synchronously so the browser does not block the window, then fill it.
   const w = window.open("", "_blank");
   if (!w) return;
-  w.document.write(html);
-  w.document.close();
-  const imgs = Array.from(w.document.images || []);
-  Promise.all([
-    w.document.fonts.ready,
-    ...imgs.map((im) => (im.complete ? Promise.resolve() : new Promise((r) => { im.onload = im.onerror = () => r(null); }))),
-  ]).then(() => w.requestAnimationFrame(() => w.requestAnimationFrame(() => w.print())));
+  w.document.write('<p style="font-family:sans-serif;padding:24px">Preparing proposal and datasheets…</p>');
+  loadDatasheets().catch(() => ({ pages: [] })).then(({ pages }) => {
+    const [p, company, formatDate, projects, tariff] = args;
+    const html = proposalHtml(p, company, formatDate, projects, tariff, pages);
+    w.document.open();
+    w.document.write(html);
+    w.document.close();
+    const imgs = Array.from(w.document.images || []);
+    Promise.all([
+      w.document.fonts.ready,
+      ...imgs.map((im) => (im.complete ? Promise.resolve() : new Promise((r) => { im.onload = im.onerror = () => r(null); }))),
+    ]).then(() => w.requestAnimationFrame(() => w.requestAnimationFrame(() => w.print())));
+  });
 }

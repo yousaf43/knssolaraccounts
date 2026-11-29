@@ -27,6 +27,8 @@ import { productIdentityKey, type ProductResearch } from "@/lib/productSpecs";
 import { ProposalProductDetails } from "@/components/ProposalProductDetails";
 import { ProposalAssistant } from "@/components/ProposalAssistant";
 import { useSalesOrdersCloud, useCustomersCloud, useInventoryCloud } from "@/hooks/useAppData";
+import { loadDatasheets, planDatasheets, datasheetUrl, type DatasheetFile } from "@/lib/productDatasheets";
+import { attachmentPages } from "@/lib/attachmentPages";
 import { matchInventoryRate } from "@/lib/proposalRates";
 import { createCustomerSearch, tokenize } from "@/lib/search";
 import { useElectricityTariff } from "@/hooks/useElectricityTariff";
@@ -90,6 +92,8 @@ export interface Proposal {
   monthlyUnits: number[];
   items: ProposalItem[];
   hideItemPrices?: boolean;
+  /** Undefined means on: attach saved product datasheets after the quotation. */
+  attachDatasheets?: boolean;
   total: number;
   paymentMethod: string;
   delivery: string;
@@ -173,6 +177,9 @@ export default function Proposals() {
   const { data: salesOrdersAll } = useSalesOrdersCloud();
   const { data: inventory } = useInventoryCloud();
   const { data: customers } = useCustomersCloud();
+  const [sheetFiles, setSheetFiles] = useState<DatasheetFile[]>([]);
+  useEffect(() => { loadDatasheets().then(setSheetFiles).catch(() => setSheetFiles([])); }, []);
+  const sheetIds = useMemo(() => new Set(sheetFiles.map((f) => f.inventoryId)), [sheetFiles]);
   const matchCustomerTokens = useMemo(() => createCustomerSearch(customers), [customers]);
   const { tariff, checking, refresh: refreshTariff } = useElectricityTariff();
   const checkRates = async () => {
@@ -445,7 +452,22 @@ export default function Proposals() {
   };
 
   const doPrint = (r: Row) => {
-    printProposal(rowToProposal(r), {
+    const proposal = rowToProposal(r);
+    const datasheets = async () => {
+      if (proposal.attachDatasheets === false) return { pages: [], missing: [] };
+      const ids = [...new Set(proposal.items.map((i) => i.inventoryId).filter(Boolean) as string[])];
+      const plan = planDatasheets(proposal.items, inventory, await loadDatasheets(ids));
+      const pages: { title: string; image: string }[] = [];
+      for (const product of plan.products) for (const file of product.files) {
+        try {
+          const images = await attachmentPages(await datasheetUrl(file.filePath), file.filePath);
+          images.forEach((image) => pages.push({ title: product.name, image }));
+        } catch { plan.missing.push(`${product.name} (file could not be read)`); }
+      }
+      if (plan.missing.length) toast.warning(`No datasheet for: ${plan.missing.join(", ")}`);
+      return { pages, missing: plan.missing };
+    };
+    printProposal(datasheets, proposal, {
       name: settings.companyName || "K&S Solar Energy",
       address: settings.companyAddress || "",
       phone: settings.companyPhone || "",
@@ -755,6 +777,10 @@ export default function Proposals() {
                 <Checkbox id="proposal-lump-sum" checked={form.hideItemPrices === true} onCheckedChange={(checked) => set("hideItemPrices", checked === true)} />
                 <Label htmlFor="proposal-lump-sum">Lump-sum quotation (hide product prices in PDF)</Label>
               </div>
+              <div className="flex items-center gap-2 mb-3">
+                <Checkbox id="proposal-datasheets" checked={form.attachDatasheets !== false} onCheckedChange={(checked) => set("attachDatasheets", checked === true)} />
+                <Label htmlFor="proposal-datasheets">Attach product datasheets (saved in Inventory) at the end of the PDF</Label>
+              </div>
               {form.items.length === 0 ? (
                 <p className="text-sm text-muted-foreground">No items yet. Fill system details above, then press "Fill items from system details".</p>
               ) : (
@@ -777,7 +803,7 @@ export default function Proposals() {
                         <TableRow key={i}>
                           <TableCell className="text-muted-foreground">{i + 1}</TableCell>
                           <TableCell><Input value={it.brand} onChange={(e) => setItem(i, { brand: e.target.value })} /></TableCell>
-                          <TableCell><Input value={it.description} onChange={(e) => setItem(i, { description: e.target.value })} /><ProposalProductDetails item={it} onModelChange={(model) => setItem(i, { model })} onResearch={(key, research) => setForm((f) => ({ ...f, items: f.items.map((entry) => productIdentityKey(entry) === key ? { ...entry, research } : entry) }))} /></TableCell>
+                          <TableCell><Input value={it.description} onChange={(e) => setItem(i, { description: e.target.value })} /><ProposalProductDetails item={it} onModelChange={(model) => setItem(i, { model })} onResearch={(key, research) => setForm((f) => ({ ...f, items: f.items.map((entry) => productIdentityKey(entry) === key ? { ...entry, research } : entry) }))} />{it.inventoryId && (sheetIds.has(it.inventoryId) ? <p className="mt-1 text-[11px] text-primary">Datasheet attached</p> : <p className="mt-1 text-[11px] text-muted-foreground">No datasheet — add in Inventory</p>)}</TableCell>
                           <TableCell><Input type="number" min={0} value={it.qty || ""} onChange={(e) => setItem(i, { qty: +e.target.value })} /></TableCell>
                           <TableCell><Input value={it.unit} onChange={(e) => setItem(i, { unit: e.target.value })} /></TableCell>
                           <TableCell>

@@ -71,6 +71,13 @@
       "when": 1794911396658,
       "tag": "0009_warranty_serials",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1795947275029,
+      "tag": "0010_product_datasheets",
+      "breakpoints": true
     }
   ]
 }

@@ -3,9 +3,10 @@ import StockAdjustmentSection from "@/components/StockAdjustmentSection";
 import { BundleComponentSearch } from "@/components/BundleComponentSearch";
 import type { InventoryItem, StockAdjustment } from "@/data/mockData";
 import { useInventoryCloud, useUserSettingsCloud, useStockAdjustmentsCloud } from "@/hooks/useAppData";
-import { AlertTriangle, Plus, Edit, Trash2, X, Search, CalendarIcon, Upload, Loader2, Package, Filter, ChevronLeft, ChevronRight } from "lucide-react";
+import { AlertTriangle, Plus, Edit, Trash2, X, Search, CalendarIcon, Upload, Loader2, Package, Filter, FileText, ChevronLeft, ChevronRight } from "lucide-react";
 import { StickyPageHeader } from "@/components/StickyPageHeader";
 import { ConfirmDeleteDialog } from "@/components/ConfirmDeleteDialog";
+import { ProductDatasheetsDialog } from "@/components/ProductDatasheetsDialog";
 import { isStockTrackedType } from "@/lib/oldBalance";
 import { HighlightText } from "@/components/HighlightText";
 import { tokenize, matchesTokens } from "@/lib/search";
@@ -46,6 +47,7 @@ export default function Inventory() {
 
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<InventoryItem | null>(null);
+  const [datasheetFor, setDatasheetFor] = useState<InventoryItem | null>(null);
   const [form, setForm] = useState<Partial<InventoryItem>>(emptyItem());
   const [newUnit, setNewUnit] = useState("");
   const [addingUnit, setAddingUnit] = useState(false);
@@ -725,6 +727,7 @@ export default function Inventory() {
                   <td className="px-3 py-3 text-center">
                     <div className="flex items-center justify-center gap-1">
                       <button className="p-1.5 rounded hover:bg-muted" onClick={() => openEdit(item)}><Edit className="w-4 h-4 text-muted-foreground" /></button>
+                      <button className="p-1.5 rounded hover:bg-muted" title="Datasheets" aria-label="Datasheets" onClick={() => setDatasheetFor(item)}><FileText className="w-4 h-4 text-primary" /></button>
                       <ConfirmDeleteDialog onConfirm={() => handleDelete(item.id)} title="Delete Product?" description={`Are you sure you want to delete "${item.name}"? It will be moved to trash.`} />
                     </div>
                   </td>
@@ -781,6 +784,7 @@ export default function Inventory() {
       {/* Stock Adjustment Section */}
       <StockAdjustmentSection inventory={inventory} onUpdateInventory={handleUpdateInventory} />
 
+    <ProductDatasheetsDialog product={datasheetFor} onClose={() => setDatasheetFor(null)} />
     </div>
   );
 }
