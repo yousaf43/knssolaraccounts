@@ -23,4 +23,4 @@
 - Warranty serials are locked by a database trigger on warranties that syncs warranty_serials (used/available) and rejects serials owned by another warranty. Why: the database, not the browser, must prevent reuse.
 - Serial sheets (scanned PDF/photo) are read by the authenticated serial-extract function via the shared AI router; warranty serial suggestions filter by category, watt and brand. Why: scans have no selectable text and panels must match the sold product.
 - Google Sheet sync is automatic, company-bound and server-side; only 037 balance and aggregated 085 product/date revenue leave accounting, with sheet filters preserved. Why: keep customer details private and avoid quota polling.
-- Product datasheets belong to inventory items (product_datasheets table + private company-folder bucket) and are appended to proposal prints in category order, once per product. Why: each brand/model has its own sheet and a changed product must never print another product's datasheet.
+- Datasheets belong to inventory items and print once per product in proposals. Why: each model has its own sheet.
