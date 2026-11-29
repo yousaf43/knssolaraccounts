@@ -93,15 +93,17 @@ export function referenceProposalHtml(
 
   const warrantyRows = [["Solar panels", esc(p.panelWarranty), esc(p.panelBrand)], ...(hasInv ? [["Inverter", esc(p.inverterWarranty), esc(p.inverterBrand)]] : []), ...(bat ? [["Battery", esc(bat.warranty), esc(bat.brand)]] : []), ["Installation workmanship", "1 year", "K&amp;S Solar Energy"], ["Free maintenance", "1 year", "K&amp;S Solar Energy"]];
 
+  const abs = (u: string) => `${typeof window !== "undefined" ? window.location.origin : ""}${u}`;
+  const badges = `<div class="badges">${[["logo-secp.png", "SECP", "Registered"], ["logo-aedb.png", "AEDB", "Certified"], ["logo-pec.png", "PEC", "Registered"]].map(([f, a, b]) => `<div><span class="shield"><img src="${abs("/portfolio/" + f)}" alt="${a}"></span><small>${a}<br>${b}</small></div>`).join("")}</div>`;
   const cover = `<section class="pg cover">
-    <div class="ctop"><div class="sun1"></div><div class="sun2"></div><div class="sun3"></div>
-      <p class="brand">K&amp;S SOLAR ENERGY PVT. LTD.</p><p class="run">Run by Sun.</p>
-      <div class="ttl"><small>PROPOSAL</small><h1>Solar Energy<br>System<br>Proposal</h1><p>${kw} kW ${type} Solar Power System</p></div></div>
+    <div class="cbar"><img class="clogo" src="${abs("/portfolio/ks-logo-full.png")}" alt="K&amp;S Solar Energy"><i class="vline"></i><img class="crun" src="${abs("/portfolio/run-by-sun.png")}" alt="Run by Sun">${badges}</div>
+    <div class="cphoto" style="background-image:url('${abs("/portfolio/cover-house.jpg")}')"><div class="cshade"></div>
+      <div class="ttl"><small>TECHNICAL &amp; FINANCIAL PROPOSAL</small><h1>Solar Energy System Proposal</h1><p>${kw} kW ${type} Solar Power System &nbsp;•&nbsp; Clean Energy • Genuine Products • Professional Service</p></div></div>
     <div class="stripe"><i></i><i></i><i></i></div>
     <div class="cfields">
       <div><small class="o">PREPARED FOR</small><b>${esc(client || "—")}</b></div><div><small class="o">SITE ADDRESS</small><b>${esc(site)}</b></div>
       <div><small class="t">PROPOSAL NO.</small><b>${esc(p.proposalNo)}</b></div><div><small class="t">DATE / VALID UNTIL</small><b>${p.date ? formatDate(p.date) : "—"} / ${valid ? formatDate(valid) : "—"}</b></div>
-      <div><small class="n">PROPOSED CAPACITY</small><b>${kw} kW</b></div><div><small class="n">PREPARED BY</small><b>${esc(preparedBy)}</b></div>
+      <div><small class="n">PROPOSED CAPACITY</small><b>${kw} kW ${type}</b></div><div><small class="n">PREPARED BY</small><b>${esc(preparedBy)}</b></div>
     </div>
     <footer class="ft"><span>${ADDR}</span><span>${PHONE}<br>knssolar.com.pk</span></footer></section>`;
 
@@ -236,6 +238,11 @@ ol.kt{padding-left:5mm}ol.kt li{margin-bottom:1.2mm;font-size:9.5px}ol.kt li.red
 .sun1{position:absolute;right:-28mm;top:-42mm;width:125mm;height:125mm;border-radius:50%;background:#2B4A7A}.sun2{position:absolute;right:-10mm;top:-25mm;width:90mm;height:90mm;border-radius:50%;background:var(--am)}.sun3{position:absolute;right:5mm;top:-10mm;width:60mm;height:60mm;border-radius:50%;background:#FFD36B}
 .brand{font-size:10px;font-weight:700;letter-spacing:.18em;position:relative}.run{color:var(--am);font-size:9px;position:relative}
 .ttl{position:absolute;left:14mm;bottom:16mm;right:60mm}.ttl small{color:var(--am);font-weight:700;letter-spacing:.2em;font-size:9px}.ttl h1{font-size:38px;font-weight:700;line-height:1.12;margin:2mm 0 4mm}.ttl p{font-size:12px;color:#D1D5DB}
+.cbar{height:34mm;display:flex;align-items:center;gap:4mm;padding:0 10mm;background:#fff}.clogo{height:20mm}.vline{width:1.5px;height:18mm;background:var(--nv)}.crun{height:7mm}
+.badges{margin-left:auto;display:flex;gap:3mm;background:var(--nv);border-radius:3mm;padding:2.5mm 3.5mm}.badges div{text-align:center}.badges small{display:block;color:#fff;font-size:7px;font-weight:600;line-height:1.25;margin-top:1mm}
+.shield{display:flex;align-items:center;justify-content:center;width:15mm;height:15mm;background:#fff;border-radius:2mm 2mm 7mm 7mm;border-bottom:2px solid var(--am)}.shield img{max-width:12mm;max-height:12mm}
+.cphoto{height:122mm;background-size:cover;background-position:center 40%;position:relative}.cshade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(19,41,75,0) 35%,rgba(19,41,75,.92) 88%)}
+.cover .ttl{position:absolute;left:12mm;right:12mm;bottom:9mm;color:#fff}.cover .ttl h1{font-size:32px;margin:1.5mm 0 2mm}.cover .ttl p{font-size:10.5px;color:#E5E7EB}
 .cfields{display:grid;grid-template-columns:1fr 1fr;gap:9mm 10mm;padding:14mm}.cfields small{display:block;font-size:8px;font-weight:700;letter-spacing:.14em}.cfields small.o{color:var(--or)}.cfields small.t{color:var(--tl)}.cfields small.n{color:var(--nv)}.cfields b{font-size:12.5px;color:var(--nv);overflow-wrap:anywhere}.cfields a{color:var(--nv);text-decoration:none}
 @media screen{body{background:#E5E7EB}.pg{margin:6mm auto;box-shadow:0 2px 12px rgba(0,0,0,.15);background:#fff}.pg.cover{background:var(--cr)}}
 </style></head><body>${cover}${p2}${p3}${p4}${p5}${p6}${p7}${p8}${p9}${p10}${p11}${p12}${ds}${back}</body></html>`;
