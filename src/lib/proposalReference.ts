@@ -41,7 +41,7 @@ export function referenceProposalHtml(
   const total = pricing.total || 0;
   const yearSave = sv.yearSave || 0;
   const payback = yearSave > 0 ? total / yearSave : 0;
-  const DEG = 0.005, ESC = 0.05, OM = 0.01;
+  const DEG = 0.005, ESC = 0, OM = 0.01;
   let cum = -total, life = 0, pbYear = 0;
   const cash: number[] = [cum];
   for (let y = 1; y <= 25; y++) {
@@ -112,7 +112,7 @@ export function referenceProposalHtml(
     <div class="g4">${card("2013", "Operating since", "am")}${card("SECP + AEDB", "Registered", "or")}${card("Punjab + Sindh", "Service area", "tl")}${card("1 Year", "Free maintenance", "nv")}</div>
     ${h2("Our Product Partners")}<div class="g2">${box("JA Solar", "Direct importer of JA Solar panels.", "am")}${box("Itel Energy", "Authorized dealer and sub-distributor of inverters and lithium batteries.", "tlb")}</div>
     ${h2("Our Services", "tl")}<div class="pills"><span class="am">Hybrid Systems</span><span class="or">On-Grid Systems</span><span class="tl">Off-Grid Systems</span><span class="nv">Survey, Design and Installation</span><span class="am">Net Metering</span><span class="tl">Solar Washing &amp; Maintenance</span></div>
-    ${h2("Company in Numbers", "nv")}<div class="g3">${card("500+", "Projects completed", "cr o")}${card("10+ MW", "Installed capacity", "cr t")}${card("25+", "Cities served", "cr n")}</div>
+    ${h2("Company in Numbers", "nv")}<div class="g3">${card("1000+", "Projects completed", "cr o")}${card("1+ MW", "Installed capacity", "cr t")}${card("25+", "Cities served", "cr n")}</div>
     ${h2("Featured Projects")}<div class="g2">${box("Jamil Flour Mill, Bhakkar", "1.2 Megawatt industrial system", "am")}${box("Fazal Kareem Flour Mill, Behal", "421 kW industrial system", "orb")}${box("Fatima Medical Complex, Bhakkar", "100 kW commercial system", "tlb")}${box("Residential, Bhakkar", "15 kW On-Grid home system", "nvb")}</div>`);
 
   const p3 = page("Executive Summary", "K&amp;S Solar Energy | Run by Sun.", `
@@ -150,14 +150,14 @@ export function referenceProposalHtml(
 
   const p8 = page("Financial Analysis", "25-year view", `
     ${h2("Cumulative Cash Flow and Payback")}${cashSvg}
-    <p class="note">Illustrative model: tariff escalation 5%, panel degradation 0.5% per year, O&amp;M 1% of cost per year.</p>
-    <div class="g4">${card(`${pbTxt} yrs`, "Simple payback", "am")}${card(pbYear ? `${pbYear} yrs` : "—", "Cash payback with escalation", "cr")}${card(`${n0(roi)}%`, "25-year ROI", "tl")}${card(pkr(life - total), "Net 25-year gain", "nv")}${card(`PKR ${lcoe.toFixed(1)}`, "LCOE per kWh", "or")}${card(pkr(yearSave), "Year-1 savings", "am")}${card(pkr(sv.monthSave), "Monthly savings", "cr")}${card(`PKR ${(sv.avgRate || 0).toFixed(1)}`, "Avg grid rate per unit", "tl")}</div>
-    ${h2("Assumptions")}${tbl(["Assumption", "Value"], [["Analysis period", "25 years"], ["Electricity tariff escalation", "5% per year"], ["Panel degradation", "0.5% per year"], ["Annual O&amp;M cost", "1% of system cost"], ["Tariff category", esc(CATEGORY_LABEL[category] || category)], ["Net metering", p.netBilling ? "Included" : "Not included"]])}`);
+    <p class="note">Illustrative model: current tariff, panel degradation 0.5% per year, O&amp;M 1% of cost per year.</p>
+    <div class="g4">${card(`${pbTxt} yrs`, "Simple payback", "am")}${card(pbYear ? `${pbYear} yrs` : "—", "Cash payback incl. O&amp;M", "cr")}${card(`${n0(roi)}%`, "25-year ROI", "tl")}${card(pkr(life - total), "Net 25-year gain", "nv")}${card(`PKR ${lcoe.toFixed(1)}`, "LCOE per kWh", "or")}${card(pkr(yearSave), "Year-1 savings", "am")}${card(pkr(sv.monthSave), "Monthly savings", "cr")}${card(`PKR ${(sv.avgRate || 0).toFixed(1)}`, "Avg grid rate per unit", "tl")}</div>
+    ${h2("Assumptions")}${tbl(["Assumption", "Value"], [["Analysis period", "25 years"], ["Panel degradation", "0.5% per year"], ["Annual O&amp;M cost", "1% of system cost"], ["Tariff category", esc(CATEGORY_LABEL[category] || category)], ["Net metering", p.netBilling ? "Included" : "Not included"]])}`);
 
   const p9 = `<section class="pg auto">${head("Commercial Offer", `Quotation No. ${esc(p.proposalNo)}`)}<div class="bd">
     ${tbl(priced ? ["Item", "Qty", "Unit (PKR)", "Amount (PKR)"] : ["Item", "Qty"], itemRows, "qt")}
     <div class="totbar"><span>Total Investment</span><b>${pkr(total)}</b></div>
-    ${h2("Payment Terms")}<div class="g4 pay">${card("70%", "Advance with order", "pa")}${card("20%", "Material delivery", "pb")}${card("10%", "Installation complete", "pc")}${card(esc(p.paymentMethod || "Bank / Cash"), "Payment method", "pd")}</div>
+    ${h2("Payment Terms")}<div class="g2 pay">${card("100%", "Full payment in advance with order", "pa")}${card(esc(p.paymentMethod || "Bank / Cash"), "Payment method", "pd")}</div>
     ${p.delivery ? `<p class="note"><b>Delivery:</b> ${esc(p.delivery)}</p>` : ""}
     ${terms.length ? `${h2("Terms and Conditions", "nv")}<ol class="kt">${terms.map((t) => `<li${t.startsWith("!") ? ' class="red"' : ""}>${esc(t.replace(/^!\s*/, ""))}</li>`).join("")}</ol>` : ""}
     <div class="sig"><div>For the Client: ${esc(p.customerName)}, Date</div><div>For K&amp;S Solar Energy: ${esc(preparedBy)}${p.signedPhone ? ` (${esc(p.signedPhone)})` : ""}</div></div>
