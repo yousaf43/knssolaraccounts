@@ -24,3 +24,4 @@
 - Serial sheets (scanned PDF/photo) are read by the authenticated serial-extract function via the shared AI router; warranty serial suggestions filter by category, watt and brand. Why: scans have no selectable text and panels must match the sold product.
 - Google Sheet sync is automatic, company-bound and server-side; only 037 balance and aggregated 085 product/date revenue leave accounting, with sheet filters preserved. Why: keep customer details private and avoid quota polling.
 - Datasheets belong to inventory items and print once per product in proposals. Why: each model has its own sheet.
+- Proposal lines may hold own datasheets (upload or datasheet-fetch: Gemini search, PDF-checked); print dedupes with Inventory sheets. Why: products often not in Inventory.

@@ -22,4 +22,13 @@ describe("planDatasheets", () => {
     expect(r.products).toEqual([]);
     expect(r.missing).toEqual(["JA 605W"]);
   });
+  it("prints sheets attached directly in the proposal, even for products not in Inventory", () => {
+    const r = planDatasheets([
+      { description: "Tesla Powerwall", brand: "Tesla", datasheets: [{ path: "c/proposal/tw.pdf", name: "tw.pdf" }] },
+      { description: "Tesla Powerwall", brand: "Tesla", datasheets: [{ path: "c/proposal/tw.pdf", name: "tw.pdf" }] },
+      { inventoryId: "pan", description: "", datasheets: [{ path: "c/pan.pdf", name: "dup" }, { path: "c/proposal/extra.pdf", name: "extra.pdf" }] },
+    ], inv, [f("pan")]);
+    expect(r.products.map((p) => p.files.map((x) => x.filePath))).toEqual([["c/pan.pdf", "c/proposal/extra.pdf"], ["c/proposal/tw.pdf"]]);
+    expect(r.missing).toEqual([]);
+  });
 });

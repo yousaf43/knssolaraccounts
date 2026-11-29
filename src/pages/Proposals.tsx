@@ -25,6 +25,7 @@ import { deliveryReady } from "../../supabase/functions/_shared/proposal-deliver
 import { copyProposal, nextProposalNumber } from "@/lib/proposalOptions";
 import { productIdentityKey, type ProductResearch } from "@/lib/productSpecs";
 import { ProposalProductDetails } from "@/components/ProposalProductDetails";
+import { ProposalItemDatasheets } from "@/components/ProposalItemDatasheets";
 import { ProposalAssistant } from "@/components/ProposalAssistant";
 import { useSalesOrdersCloud, useCustomersCloud, useInventoryCloud } from "@/hooks/useAppData";
 import { loadDatasheets, planDatasheets, datasheetUrl, type DatasheetFile } from "@/lib/productDatasheets";
@@ -40,6 +41,8 @@ export interface ProposalItem {
   priceSource?: 'inventory' | 'manual' | 'missing';
   model?: string;
   research?: ProductResearch;
+  /** Datasheets uploaded or found online directly in this proposal (works without an Inventory product). */
+  datasheets?: import('@/lib/productDatasheets').AttachedDatasheet[];
   brand: string;
   description: string;
   qty: number;
@@ -456,7 +459,7 @@ export default function Proposals() {
     const datasheets = async () => {
       if (proposal.attachDatasheets === false) return { pages: [], missing: [] };
       const ids = [...new Set(proposal.items.map((i) => i.inventoryId).filter(Boolean) as string[])];
-      const plan = planDatasheets(proposal.items, inventory, await loadDatasheets(ids));
+      const plan = planDatasheets(proposal.items, inventory, ids.length ? await loadDatasheets(ids) : []);
       const pages: { title: string; image: string }[] = [];
       for (const product of plan.products) for (const file of product.files) {
         try {
@@ -779,7 +782,7 @@ export default function Proposals() {
               </div>
               <div className="flex items-center gap-2 mb-3">
                 <Checkbox id="proposal-datasheets" checked={form.attachDatasheets !== false} onCheckedChange={(checked) => set("attachDatasheets", checked === true)} />
-                <Label htmlFor="proposal-datasheets">Attach product datasheets (saved in Inventory) at the end of the PDF</Label>
+                <Label htmlFor="proposal-datasheets">Attach product datasheets (Inventory or added here) at the end of the PDF</Label>
               </div>
               {form.items.length === 0 ? (
                 <p className="text-sm text-muted-foreground">No items yet. Fill system details above, then press "Fill items from system details".</p>
@@ -803,7 +806,7 @@ export default function Proposals() {
                         <TableRow key={i}>
                           <TableCell className="text-muted-foreground">{i + 1}</TableCell>
                           <TableCell><Input value={it.brand} onChange={(e) => setItem(i, { brand: e.target.value })} /></TableCell>
-                          <TableCell><Input value={it.description} onChange={(e) => setItem(i, { description: e.target.value })} /><ProposalProductDetails item={it} onModelChange={(model) => setItem(i, { model })} onResearch={(key, research) => setForm((f) => ({ ...f, items: f.items.map((entry) => productIdentityKey(entry) === key ? { ...entry, research } : entry) }))} />{it.inventoryId && (sheetIds.has(it.inventoryId) ? <p className="mt-1 text-[11px] text-primary">Datasheet attached</p> : <p className="mt-1 text-[11px] text-muted-foreground">No datasheet — add in Inventory</p>)}</TableCell>
+                          <TableCell><Input value={it.description} onChange={(e) => setItem(i, { description: e.target.value })} /><ProposalProductDetails item={it} onModelChange={(model) => setItem(i, { model })} onResearch={(key, research) => setForm((f) => ({ ...f, items: f.items.map((entry) => productIdentityKey(entry) === key ? { ...entry, research } : entry) }))} />{it.inventoryId && sheetIds.has(it.inventoryId) && <p className="mt-1 text-[11px] text-primary">Inventory datasheet attached</p>}<ProposalItemDatasheets item={it} onChange={(datasheets) => setItem(i, { datasheets })} /></TableCell>
                           <TableCell><Input type="number" min={0} value={it.qty || ""} onChange={(e) => setItem(i, { qty: +e.target.value })} /></TableCell>
                           <TableCell><Input value={it.unit} onChange={(e) => setItem(i, { unit: e.target.value })} /></TableCell>
                           <TableCell>
