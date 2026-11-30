@@ -1,0 +1,1 @@
+- Proposal imagery maps the resolved connection category to the cover and uses identity-bound portfolio photos. Keep optimized deployment copies alongside CDN pointers so independent Hostinger printing requires no Lovable asset proxy.

@@ -1,6 +1,8 @@
 import type { Proposal } from "@/pages/Proposals";
 import { quotationPricing } from "@/lib/proposalOptions";
 import { printableProductFacts } from "@/lib/productSpecs";
+import ppibLogo from "@/assets/proposal/ppib-logo.png.asset.json";
+import { proposalCoverImage, proposalProjects } from "@/lib/proposalImagery";
 import { CATEGORY_LABEL, DEFAULT_TARIFF, computeSavings, resolveCategory, type TariffRecord } from "@/lib/electricityTariff";
 
 /** Proposal print layout modelled on the supplied K&S reference PDF (navy bands, amber/orange/teal cards, cream panels). */
@@ -34,6 +36,7 @@ export function referenceProposalHtml(
   const gen = SUN.map((f) => kw * 4.5 * 30 * f);
   const annualGen = gen.reduce((a, b) => a + b, 0);
   const { category } = resolveCategory(p.tariffCategory, p);
+  const coverImage = proposalCoverImage(category);
   const sv = computeSavings(units, gen, category, tariff.rates, p.netBilling);
   const avgBefore = sv.billBefore.reduce((a, b) => a + b, 0) / 12;
   const avgAfter = sv.billAfter.reduce((a, b) => a + b, 0) / 12;
@@ -93,11 +96,11 @@ export function referenceProposalHtml(
 
   const warrantyRows = [["Solar panels", esc(p.panelWarranty), esc(p.panelBrand)], ...(hasInv ? [["Inverter", esc(p.inverterWarranty), esc(p.inverterBrand)]] : []), ...(bat ? [["Battery", esc(bat.warranty), esc(bat.brand)]] : []), ["Installation workmanship", "1 year", "K&amp;S Solar Energy"], ["Free maintenance", "1 year", "K&amp;S Solar Energy"]];
 
-  const abs = (u: string) => `${typeof window !== "undefined" ? window.location.origin : ""}${u}`;
-  const badges = `<div class="badges">${[["logo-secp.png", "SECP", "Registered"], ["logo-aedb.png", "AEDB", "Certified"], ["logo-pec.png", "PEC", "Registered"]].map(([f, a, b]) => `<div><span class="shield"><img src="${abs("/portfolio/" + f)}" alt="${a}"></span><small>${a}<br>${b}</small></div>`).join("")}</div>`;
+  const abs = (u: string) => /^https?:/i.test(u) ? u : `${typeof window !== "undefined" ? window.location.origin : ""}${u}`;
+  const badges = `<div class="badges">${[["/portfolio/logo-secp.png", "SECP", "Registered"], ["/portfolio/proposal/" + ppibLogo.original_filename, "PPIB", "Registered"], ["/portfolio/logo-pec.png", "PEC", "Registered"]].map(([f, a, b]) => `<div><span class="shield"><img src="${abs(f)}" alt="${a}"></span><small>${a}<br>${b}</small></div>`).join("")}</div>`;
   const cover = `<section class="pg cover">
     <div class="cbar"><img class="clogo" src="${abs("/portfolio/ks-logo-full.png")}" alt="K&amp;S Solar Energy"><i class="vline"></i><img class="crun" src="${abs("/portfolio/run-by-sun.png")}" alt="Run by Sun">${badges}</div>
-    <div class="cphoto" style="background-image:url('${abs("/portfolio/cover-house.jpg")}')"><div class="cshade"></div>
+    <div class="cphoto" style="background-image:url('${abs(coverImage.url)}')" role="img" aria-label="${esc(coverImage.subject)}"><div class="cshade"></div><span class="photo-caption">${coverImage.illustrative ? "Illustrative solar tube-well" : esc(coverImage.subject)}</span>
       <div class="ttl"><small>TECHNICAL &amp; FINANCIAL PROPOSAL</small><h1>Solar Energy System Proposal</h1><p>${kw} kW ${type} Solar Power System &nbsp;•&nbsp; Clean Energy • Genuine Products • Professional Service</p></div></div>
     <div class="stripe"><i></i><i></i><i></i></div>
     <div class="cfields">
@@ -109,16 +112,18 @@ export function referenceProposalHtml(
 
   const p2 = page("Company Profile", "K&amp;S Solar Energy | Run by Sun.", `
     <p class="lead">K&amp;S Solar Energy Pvt. Ltd. is a solar energy company based in Bhakkar, Punjab, operating since 2013. We design, supply, install and maintain solar power systems for homes, businesses, industries and agriculture across Punjab and Sindh.</p>
-    <div class="g4">${card("2013", "Operating since", "am")}${card("SECP + AEDB", "Registered", "or")}${card("Punjab + Sindh", "Service area", "tl")}${card("1 Year", "Free maintenance", "nv")}</div>
+    <div class="g4">${card("2013", "Operating since", "am")}${card("SECP + PPIB", "Registered", "or")}${card("Punjab + Sindh", "Service area", "tl")}${card("1 Year", "Free maintenance", "nv")}</div>
     ${h2("Our Product Partners")}<div class="g2">${box("JA Solar", "Direct importer of JA Solar panels.", "am")}${box("Itel Energy", "Authorized dealer and sub-distributor of inverters and lithium batteries.", "tlb")}</div>
     ${h2("Our Services", "tl")}<div class="pills"><span class="am">Hybrid Systems</span><span class="or">On-Grid Systems</span><span class="tl">Off-Grid Systems</span><span class="nv">Survey, Design and Installation</span><span class="am">Net Metering</span><span class="tl">Solar Washing &amp; Maintenance</span></div>
     ${h2("Company in Numbers", "nv")}<div class="g3">${card("1000+", "Projects completed", "cr o")}${card("1+ MW", "Installed capacity", "cr t")}${card("25+", "Cities served", "cr n")}</div>
-    ${h2("Featured Projects")}<div class="g2">${box("Jamil Flour Mill, Bhakkar", "1.2 Megawatt industrial system", "am")}${box("Fazal Kareem Flour Mill, Behal", "421 kW industrial system", "orb")}${box("Fatima Medical Complex, Bhakkar", "100 kW commercial system", "tlb")}${box("Residential, Bhakkar", "15 kW On-Grid home system", "nvb")}</div>`);
+    ${h2("Featured Projects")}<div class="g2">${box("Jamil Flour Mill, Bhakkar", "1.2 Megawatt industrial system", "am")}${box("Fazal Kareem Flour Mill, Behal", "421 kW industrial system", "orb")}${box("Fatima Medical Complex, Bhakkar", "100 kW commercial system", "tlb")}${box("Mr. Jhanzab Niazi's Home, Bhakkar", "15 kW On-Grid home system", "nvb")}</div>`);
+
+  const projectGallery = page("Our Completed Projects", "Real K&amp;S Solar Energy installations", `<div class="project-gallery">${proposalProjects.map((pr, i) => `<article class="project-photo"><div class="project-images">${pr.photos.map((url, j) => `<img src="${abs(url)}" alt="${esc(pr.title)} — ${j ? "solar panels" : "site view"}">`).join("")}</div><div class="project-info"><span class="project-index">0${i + 1}</span><div><h2>${esc(pr.title)}</h2><p>${esc(pr.place)}</p></div><b>${esc(pr.capacity)}</b></div></article>`).join("")}</div>`);
 
   const p3 = page("Executive Summary", "K&amp;S Solar Energy | Run by Sun.", `
     <p class="lead">K&amp;S Solar Energy Pvt. Ltd. proposes to design, supply, install and commission a <b>${kw} kW ${type}</b> solar power system at <b>${esc(site)}</b> for <b>${esc(client)}</b>. ${hasUsage ? `The system is sized against your average consumption of <b>${n0(avgUnits)} units</b> per month` : "The system is sized"} to cut your bill and protect you from future tariff increases.</p>
     ${h2("Key Figures")}<div class="g3">${card(pkr(avgBefore), "Average monthly bill", "cr")}${card(`${kw} kW`, "Proposed system size", "am")}${card(`${n0(annualGen)} kWh`, "Estimated annual generation", "tl")}${card(`${reduction}%`, "Estimated bill reduction", "cr")}${card(pkr(total), "Total investment", "nv")}${card(`${pbTxt} years`, "Estimated payback", "or")}</div>
-    ${h2("Why Choose K&amp;S Solar Energy", "tl")}<div class="g2">${box("Direct importer", "Direct importer of JA Solar panels.", "am")}${box("Authorized dealer", "Authorized dealer and sub-distributor of Itel Energy inverters and lithium batteries.", "tlb")}${box("Registered company", "SECP and AEDB registered, operating since 2013.", "orb")}${box("One year free maintenance", "After-sales support across Punjab and Sindh.", "nvb")}</div>
+    ${h2("Why Choose K&amp;S Solar Energy", "tl")}<div class="g2">${box("Direct importer", "Direct importer of JA Solar panels.", "am")}${box("Authorized dealer", "Authorized dealer and sub-distributor of Itel Energy inverters and lithium batteries.", "tlb")}${box("Registered company", "SECP and PPIB registered, operating since 2013.", "orb")}${box("One year free maintenance", "After-sales support across Punjab and Sindh.", "nvb")}</div>
     ${h2("System at a Glance", "nv")}<div class="flow">${flow}</div>`);
 
   const p4 = page("Client and Site<br>Understanding", "Survey and Load<br>Analysis", `
@@ -184,7 +189,7 @@ export function referenceProposalHtml(
     ${h2("Scope of Work", "nv")}<div class="g2">${card("Included", "All listed equipment • Installation and commissioning • Client training and handover documents • 1-year free maintenance", "tl s l")}${card("Excluded", "Roof repair or civil work • Main distribution board upgrade • DISCO fees and taxes not listed • Removal of shading objects", "or s l")}</div>
     ${h2("Key Terms")}<ol class="kt"><li>Valid until ${valid ? formatDate(valid) : "—"}; prices may change after expiry.</li><li>Work starts after the advance payment and signed acceptance.</li><li>Ownership of materials passes to the client on full payment.</li><li>Scope changes are quoted separately and agreed in writing.</li><li>Generation and savings figures are estimates, not guarantees.</li></ol>`);
 
-  const ds = datasheets.map((d, i) => `<section class="pg auto">${head("Technical Datasheet", esc(d.title) + (i && datasheets[i - 1].title === d.title ? " (cont.)" : ""))}<div class="bd ds"><img src="${d.image}" alt=""></div>${foot()}</section>`).join("");
+  const ds = datasheets.map((d, i) => `<section class="pg">${head("Technical Datasheet", esc(d.title) + (i && datasheets[i - 1].title === d.title ? " (cont.)" : ""))}<div class="bd ds"><img src="${d.image}" alt=""></div>${foot()}</section>`).join("");
 
   const IC = {
     pin: '<path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6a2.5 2.5 0 0 1 0 5.5z"/>',
@@ -207,7 +212,7 @@ export function referenceProposalHtml(
       <div class="g2">${ccard("pin", "or", "HEAD OFFICE", L.map, "K&amp;S Solar Energy Pvt. Ltd.", "4-Basement, Ramzan Plaza, College Road, Bhakkar, Punjab, Pakistan")}${ccard("wa", "tl", "CALL / WHATSAPP", L.wa, "+92-328-0454939", "Mon – Sat, 9:00 AM – 6:00 PM • Quick response on WhatsApp")}${ccard("mail", "am", "EMAIL", L.mail, "info@knssolar.com.pk", "Send us your electricity bill for a free savings estimate")}${ccard("web", "nv", "WEBSITE", L.web, "www.knssolar.com.pk", "Projects, products &amp; our latest solar installations")}</div>
       <div class="socw"><h3>FOLLOW US ON SOCIAL MEDIA</h3><div class="g4">${soc("fb", "fbc", "Facebook", "K&amp;S Solar Energy", L.fb)}${soc("ig", "igc", "Instagram", "@knssolarenergy", L.ig)}${soc("wa", "wac", "WhatsApp", "0328-0454939", L.wa)}${soc("yt", "ytc", "YouTube", "K&amp;S Solar Energy", L.yt)}</div></div>
       <a class="find" href="${L.map}" target="_blank" rel="noreferrer"><span class="fpin">${ico("pin")}</span><div><b>Find us in Bhakkar</b><p>Ramzan Plaza, College Road — near the main commercial market.</p><p>Free site survey within Bhakkar city; out-of-city surveys on appointment.</p><u>Open in Google Maps →</u></div></a>
-      <div class="b2reg">K&amp;S Solar Energy Pvt. Ltd. &nbsp;|&nbsp; SECP Registered &nbsp;|&nbsp; AEDB Certified &nbsp;|&nbsp; PEC Registered &nbsp;|&nbsp; Proposal ${esc(p.proposalNo)}</div>
+      <div class="b2reg">K&amp;S Solar Energy Pvt. Ltd. &nbsp;|&nbsp; SECP Registered &nbsp;|&nbsp; PPIB Registered &nbsp;|&nbsp; PEC Registered &nbsp;|&nbsp; Proposal ${esc(p.proposalNo)}</div>
     </div>
     <div class="b2photo" style="background-image:url('${abs("/portfolio/cover-house.jpg")}')"></div>
     <footer class="ft"><span>${ADDR}</span><span>${PHONE}<br>knssolar.com.pk</span></footer></section>`;
@@ -253,7 +258,7 @@ table.qt td:nth-child(n+2),table.qt th:nth-child(n+2){text-align:right;white-spa
 .faq p{margin-bottom:1.8mm;font-size:9.5px}.faq b{color:var(--nv)}
 ol.kt{padding-left:5mm}ol.kt li{margin-bottom:1.2mm;font-size:9.5px}ol.kt li.red{color:var(--or);font-weight:600}
 .sig{display:flex;gap:10mm;margin-top:16mm}.sig div{flex:1;border-top:1.5px solid var(--nv);padding-top:2mm;font-weight:600;color:var(--nv);font-size:9.5px}
-.ds{display:flex;justify-content:center}.ds img{max-width:100%;max-height:240mm;object-fit:contain}
+.ds{display:flex;justify-content:center;min-height:0;padding-bottom:18mm}.ds img{max-width:100%;max-height:230mm;object-fit:contain}
 .cover{background:var(--cr)}
 .ctop{background:var(--nv);color:#fff;height:135mm;position:relative;overflow:hidden;padding:14mm 14mm 0}
 .sun1{position:absolute;right:-28mm;top:-42mm;width:125mm;height:125mm;border-radius:50%;background:#2B4A7A}.sun2{position:absolute;right:-10mm;top:-25mm;width:90mm;height:90mm;border-radius:50%;background:var(--am)}.sun3{position:absolute;right:5mm;top:-10mm;width:60mm;height:60mm;border-radius:50%;background:#FFD36B}
@@ -263,6 +268,8 @@ ol.kt{padding-left:5mm}ol.kt li{margin-bottom:1.2mm;font-size:9.5px}ol.kt li.red
 .badges{margin-left:auto;display:flex;gap:3mm;background:var(--nv);border-radius:3mm;padding:2.5mm 3.5mm}.badges div{text-align:center}.badges small{display:block;color:#fff;font-size:7px;font-weight:600;line-height:1.25;margin-top:1mm}
 .shield{display:flex;align-items:center;justify-content:center;width:15mm;height:15mm;background:#fff;border-radius:2mm 2mm 7mm 7mm;border-bottom:2px solid var(--am)}.shield img{max-width:12mm;max-height:12mm}
 .cphoto{height:122mm;background-size:cover;background-position:center 40%;position:relative}.cshade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(19,41,75,0) 35%,rgba(19,41,75,.92) 88%)}
+.photo-caption{position:absolute;top:3mm;left:4mm;padding:1mm 2mm;background:var(--nv);color:var(--cr);font-size:7px;border-radius:1mm}
+.project-gallery{display:grid;gap:5mm}.project-photo{break-inside:avoid;border-bottom:1px solid var(--ln);padding-bottom:3mm}.project-images{display:grid;grid-template-columns:1fr 1fr;gap:2mm}.project-images img{display:block;width:100%;height:40mm;object-fit:cover;border-radius:2mm}.project-info{display:flex;align-items:center;gap:3mm;padding-top:2mm}.project-index{color:var(--or);font-size:18px;font-weight:700}.project-info h2{margin:0;color:var(--nv);font-size:12px}.project-info p{font-size:9px;color:var(--mu)}.project-info>b{margin-left:auto;color:var(--tl);font-size:11px;white-space:nowrap}
 .cover .ttl{position:absolute;left:12mm;right:12mm;bottom:9mm;color:#fff}.cover .ttl h1{font-size:32px;margin:1.5mm 0 2mm}.cover .ttl p{font-size:10.5px;color:#E5E7EB}
 .back2{background:#fff}.b2top{height:36mm;display:flex;align-items:center;gap:4mm;padding:0 10mm}.lsc{margin-left:auto;text-align:right;color:var(--nv);line-height:1}.lsc em{display:block;font-size:22px;font-weight:600;color:var(--or)}.lsc strong{font-size:30px;font-weight:800;letter-spacing:.02em}
 .b2bd{padding:9mm 12mm 0}.b2lead{text-align:center;font-size:12px;font-weight:500;color:var(--nv);margin:0 10mm 6mm}
@@ -276,5 +283,5 @@ a.find{display:flex;gap:5mm;align-items:center;margin-top:8mm;background:var(--n
 .b2photo{position:absolute;left:0;right:0;bottom:13mm;height:62mm;background-size:cover;background-position:center 70%;-webkit-mask-image:linear-gradient(180deg,transparent,#000 45%);mask-image:linear-gradient(180deg,transparent,#000 45%)}
 .cfields{display:grid;grid-template-columns:1fr 1fr;gap:9mm 10mm;padding:14mm}.cfields small{display:block;font-size:8px;font-weight:700;letter-spacing:.14em}.cfields small.o{color:var(--or)}.cfields small.t{color:var(--tl)}.cfields small.n{color:var(--nv)}.cfields b{font-size:12.5px;color:var(--nv);overflow-wrap:anywhere}.cfields a{color:var(--nv);text-decoration:none}
 @media screen{body{background:#E5E7EB}.pg{margin:6mm auto;box-shadow:0 2px 12px rgba(0,0,0,.15);background:#fff}.pg.cover{background:var(--cr)}}
-</style></head><body>${cover}${p2}${p3}${p4}${p5}${p6}${p7}${p8}${p9}${p10}${p11}${p12}${ds}${back}</body></html>`;
+</style></head><body>${cover}${p2}${projectGallery}${p3}${p4}${p5}${p6}${p7}${p8}${p9}${p10}${p11}${p12}${ds}${back}</body></html>`;
 }

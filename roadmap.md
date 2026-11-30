@@ -41,3 +41,5 @@
 - [x] Apply Report 148 handwritten purchase-average and remaining FIFO-stock example; 15 costing tests pass and signed-in report columns/amounts verified
 - [x] Replace all 42 native date inputs with dd-mm-yyyy DateInput (typed entry + calendar picker); fix raw date cells in Purchases/Store Inventory/Completed Sites; typecheck and build pass
 - [x] Verify proposal cover and last page render against user references (14 pages, images load, dd-MM-yyyy dates)
+
+- [x] Replace proposal AEDB branding with PPIB; add eight genuine portfolio photos and category-specific commercial/domestic/agricultural covers. Signed-in saved proposal print verified: all images load, 15 pages without blanks; ten tests pass. Fixed missing local asset rendering with self-contained optimized Hostinger copies and removed a detached datasheet footer page. Hostinger redeployment required.
