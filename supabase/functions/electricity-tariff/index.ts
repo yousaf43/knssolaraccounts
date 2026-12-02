@@ -12,7 +12,18 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
 const ROW_ID = "pk-uniform";
-const SOURCES = ["https://www.echeckbills.pk/tariff", "https://billhub.pk/tariff-rates-2026"];
+const SOURCES = ["https://www.fesco.com.pk/tariff", "https://www.echeckbills.pk/tariff", "https://billhub.pk/tariff-rates-2026"];
+// Policy values that pages do not list reliably. Net billing buy-back = NEPRA NAEPP (2026).
+const POLICY = {
+  exportRate: 8.13,
+  industrialClasses: {
+    B1: { flat: 26.23, peak: 35.74, offPeak: 25.48, fixedPerKw: 0, fixedMonthly: 1000 },
+    B2: { flat: 26.16, peak: 35.68, offPeak: 22.83, fixedPerKw: 1250, fixedMonthly: 0 },
+    B3: { flat: 27.0, peak: 35.68, offPeak: 23.67, fixedPerKw: 1250, fixedMonthly: 0 },
+  },
+};
+/** Never replace rates with a page that is older than the newest notification we know. */
+const MIN_EFFECTIVE = Date.parse("2026-02-12");
 const STALE_MS = 7 * 24 * 3600 * 1000;
 
 const slab = {
@@ -31,11 +42,11 @@ const schema = {
   required: ["found", "effectiveLabel", "domesticProtected", "domesticUnprotected", "commercial", "industrial", "agricultural"],
   properties: {
     found: { type: "boolean", description: "true only if the page clearly lists the rates" },
-    effectiveLabel: { type: "string", description: "Effective date of the tariff, e.g. 'Jan 2026'" },
+    effectiveLabel: { type: "string", description: "Effective date of the tariff as 'DD Mon YYYY', e.g. '12 Feb 2026'" },
     domesticProtected: { type: "array", items: slab },
     domesticUnprotected: { type: "array", items: slab },
     commercial: { type: "number", description: "Commercial A-2 rate PKR/kWh (load < 5 kW or average)" },
-    industrial: { type: "number", description: "Industrial B-1/B-2 rate PKR/kWh (average)" },
+    industrial: { type: "number", description: "Industrial B-2 flat rate PKR/kWh" },
     agricultural: { type: "number", description: "Agricultural tube-well D-1 rate PKR/kWh" },
   },
 };
@@ -90,9 +101,11 @@ Deno.serve(async (req) => {
         if (!page.ok) { lastError = `${src} ${page.status}`; continue; }
         const x = await extractRates(htmlToText(await page.text()), companyId);
         if (!valid(x)) { lastError = `${src} returned incomplete rates`; continue; }
+        const eff = Date.parse(x.effectiveLabel || "");
+        if (!Number.isFinite(eff) || eff < MIN_EFFECTIVE) { lastError = `${src} lists older rates (${x.effectiveLabel || "no date"})`; continue; }
         const prev = (row?.rates ?? {}) as Record<string, unknown>;
         const rates = {
-          fpa: 2, gst: 18, electricityDuty: 1.5, exportRate: 10, ...prev,
+          fpa: 2, gst: 18, electricityDuty: 1.5, ...prev, ...POLICY,
           domesticProtected: x.domesticProtected,
           domesticUnprotected: x.domesticUnprotected,
           commercial: x.commercial,

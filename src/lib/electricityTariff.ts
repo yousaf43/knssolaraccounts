@@ -1,14 +1,29 @@
 /**
  * Pakistan electricity (DISCO / NEPRA uniform) tariff used for proposal payback.
- * Base rates are NEPRA "GoP applicable" uniform rates (Jan 2026). The live copy is
- * stored in the database and refreshed automatically by the `electricity-tariff`
- * server function; these defaults are only a fallback.
+ * Base rates are the GoP applicable uniform rates notified 12 Feb 2026 (S.R.O. 279(I)/2026).
+ * The live copy is stored in the database and refreshed by the `electricity-tariff`
+ * server function; the newer of the stored copy and these defaults is used.
+ * Solar savings follow NEPRA (Prosumer) Regulations 2026 net billing: units used on site
+ * at the moment of generation avoid the full tariff, imported units pay the full tariff and
+ * exported units are bought at the national average energy purchase price.
  */
 
 export type TariffCategory = "domestic" | "commercial" | "industrial" | "agricultural";
 export type TariffChoice = TariffCategory | "auto";
 
 export type DomesticSlab = { upTo: number | null; rate: number; fixed: number };
+
+export type IndustrialClass = "B1" | "B2" | "B3";
+/** Industrial tariff class: flat and time-of-use rates (PKR/kWh) and fixed charges. */
+export type IndustrialRate = {
+  flat: number;
+  peak: number;
+  offPeak: number;
+  /** PKR per kW per month, billed on the higher of 25% sanctioned load or MDI */
+  fixedPerKw: number;
+  /** Flat PKR per month (B-1) */
+  fixedMonthly: number;
+};
 
 export type TariffRates = {
   domesticProtected: DomesticSlab[];
@@ -22,8 +37,10 @@ export type TariffRates = {
   gst: number;
   /** Electricity duty percent of energy charge */
   electricityDuty: number;
-  /** Rate DISCO pays for exported units under net metering, PKR per unit */
+  /** Rate DISCO pays for exported units under net billing (NAEPP), PKR per unit */
   exportRate: number;
+  /** Industrial B-1/B-2/B-3 time-of-use rates and fixed charges */
+  industrialClasses?: Record<IndustrialClass, IndustrialRate>;
 };
 
 export type TariffRecord = {
@@ -31,6 +48,20 @@ export type TariffRecord = {
   source: string;
   effectiveLabel: string;
   updatedAt: string;
+  /** ISO date the rates took effect, used to prefer the newest copy */
+  effectiveDate?: string;
+};
+
+export const DEFAULT_INDUSTRIAL: Record<IndustrialClass, IndustrialRate> = {
+  B1: { flat: 26.23, peak: 35.74, offPeak: 25.48, fixedPerKw: 0, fixedMonthly: 1000 },
+  B2: { flat: 26.16, peak: 35.68, offPeak: 22.83, fixedPerKw: 1250, fixedMonthly: 0 },
+  B3: { flat: 27.0, peak: 35.68, offPeak: 23.67, fixedPerKw: 1250, fixedMonthly: 0 },
+};
+
+export const INDUSTRIAL_CLASS_LABEL: Record<IndustrialClass, string> = {
+  B1: "B-1 (up to 25 kW)",
+  B2: "B-2 (25–500 kW, 400 V)",
+  B3: "B-3 (11/33 kV, up to 5 MW)",
 };
 
 export const DEFAULT_TARIFF: TariffRecord = {
@@ -43,24 +74,58 @@ export const DEFAULT_TARIFF: TariffRecord = {
       { upTo: 100, rate: 22.44, fixed: 0 },
       { upTo: 200, rate: 28.91, fixed: 0 },
       { upTo: 300, rate: 33.1, fixed: 0 },
-      { upTo: 400, rate: 37.99, fixed: 200 },
-      { upTo: 500, rate: 40.2, fixed: 400 },
-      { upTo: 600, rate: 41.62, fixed: 600 },
-      { upTo: 700, rate: 42.76, fixed: 800 },
-      { upTo: null, rate: 47.69, fixed: 1000 },
+      { upTo: 400, rate: 36.46, fixed: 200 },
+      { upTo: 500, rate: 38.95, fixed: 400 },
+      { upTo: 600, rate: 40.22, fixed: 600 },
+      { upTo: 700, rate: 41.85, fixed: 800 },
+      { upTo: null, rate: 47.2, fixed: 1000 },
     ],
-    commercial: 45.43,
-    industrial: 33.48,
-    agricultural: 31.0,
+    commercial: 37.44,
+    industrial: 26.16,
+    agricultural: 32.22,
     fpa: 2.0,
     gst: 18,
     electricityDuty: 1.5,
-    exportRate: 10,
+    exportRate: 8.13,
+    industrialClasses: DEFAULT_INDUSTRIAL,
   },
-  source: "NEPRA uniform tariff (built-in)",
-  effectiveLabel: "Jan 2026",
-  updatedAt: "2026-01-12",
+  source: "NEPRA / GoP uniform tariff, S.R.O. 279(I)/2026 (built-in)",
+  effectiveLabel: "12 Feb 2026",
+  updatedAt: "2026-02-12",
+  effectiveDate: "2026-02-12",
 };
+
+/** Net billing export (buy-back) rate, NEPRA NAEPP 2026. */
+export const NET_BILLING_EXPORT_RATE = 8.13;
+/** Evening peak window is 4 of 24 hours; solar never offsets it. */
+export const PEAK_SHARE = 4 / 24;
+/** Typical share of a customer's units used while the sun is up. */
+export const DEFAULT_DAYTIME_SHARE: Record<TariffCategory, number> = {
+  domestic: 0.35,
+  commercial: 0.6,
+  industrial: 0.5,
+  agricultural: 0.8,
+};
+
+function effectiveTime(t: Pick<TariffRecord, "effectiveDate" | "effectiveLabel">): number {
+  const d = Date.parse(t.effectiveDate || t.effectiveLabel || "");
+  return Number.isFinite(d) ? d : 0;
+}
+
+/** Use whichever copy took effect later; fill missing newer fields from the defaults. */
+export function newestTariff(stored: TariffRecord | null | undefined, builtIn: TariffRecord = DEFAULT_TARIFF): TariffRecord {
+  if (!stored) return builtIn;
+  if (effectiveTime(stored) < effectiveTime(builtIn)) return builtIn;
+  return { ...stored, rates: { ...builtIn.rates, ...stored.rates, industrialClasses: stored.rates.industrialClasses ?? builtIn.rates.industrialClasses } };
+}
+
+/** Industrial class from sanctioned load (or system size when unknown). */
+export function industrialClass(sanctionedKw?: number, systemKw?: number): IndustrialClass {
+  const kw = Number(sanctionedKw) || Number(systemKw) || 0;
+  if (kw > 0 && kw <= 25) return "B1";
+  if (kw > 500) return "B3";
+  return "B2";
+}
 
 export const CATEGORY_LABEL: Record<TariffCategory, string> = {
   domestic: "Domestic (Residential)",
@@ -133,45 +198,110 @@ export function monthlyBill(units: number, category: TariffCategory, r: TariffRa
   return beforeTax * (1 + r.gst / 100);
 }
 
+export type SavingsOptions = {
+  /** Share (0–1) of consumption that happens while solar is generating */
+  daytimeShare?: number;
+  /** PKR per exported unit; defaults to the tariff's net billing rate */
+  exportRate?: number;
+  sanctionedKw?: number;
+  /** Maximum demand indicator, kW */
+  mdiKw?: number;
+  systemKw?: number;
+  industrialClass?: IndustrialClass;
+};
+
 export type SavingsResult = {
   category: TariffCategory;
   billBefore: number[];
+  /** Bill for the units still imported from the grid (fixed charges included) */
   billAfter: number[];
   exportCredit: number[];
+  /** billAfter − exportCredit; negative means credit in the customer's favour */
+  netBill: number[];
+  selfUse: number[];
+  exported: number[];
+  imported: number[];
   yearSave: number;
   monthSave: number;
   /** Average all-in PKR per unit the customer pays today */
   avgRate: number;
+  exportRate: number;
+  daytimeShare: number;
+  /** Fixed / MDI charges per month, unchanged by solar */
+  fixedMonthly: number;
+  /** Industrial only: class and whether time-of-use pricing was applied */
+  industrialClass?: IndustrialClass;
+  timeOfUse: boolean;
 };
 
+type Pricing = { tou: boolean; peak: number; offPeak: number; flat: number; fixed: number; cls?: IndustrialClass };
+
+function pricing(category: TariffCategory, r: TariffRates, o: SavingsOptions): Pricing {
+  if (category !== "industrial") return { tou: false, peak: 0, offPeak: 0, flat: 0, fixed: 0 };
+  const cls = o.industrialClass ?? industrialClass(o.sanctionedKw, o.systemKw);
+  const c = (r.industrialClasses ?? DEFAULT_INDUSTRIAL)[cls];
+  const billedKw = Math.max((Number(o.sanctionedKw) || 0) * 0.25, Number(o.mdiKw) || 0);
+  const fixed = c.fixedMonthly + c.fixedPerKw * billedKw;
+  return { tou: cls !== "B1", peak: c.peak, offPeak: c.offPeak, flat: c.flat, fixed, cls };
+}
+
+/** Bill for given units split into peak / off-peak, with FPA, duty and GST. */
+function billUnits(peakUnits: number, offUnits: number, category: TariffCategory, r: TariffRates, pr: Pricing): number {
+  const u = Math.max(0, peakUnits) + Math.max(0, offUnits);
+  if (category !== "industrial") return monthlyBill(u, category, r);
+  const energy = pr.tou ? Math.max(0, peakUnits) * pr.peak + Math.max(0, offUnits) * pr.offPeak : u * pr.flat;
+  const duty = energy * (r.electricityDuty / 100);
+  return (energy + pr.fixed + u * r.fpa + duty) * (1 + r.gst / 100);
+}
+
 /**
- * Savings per month: bill without solar − bill with solar (only the units still
- * bought from the grid) + credit for exported units when net metering is on.
- * When usage is unknown, generation is valued at a typical bill's all-in rate.
+ * Net billing savings per month. Solar first covers day-time use (avoiding the off-peak /
+ * normal rate); the rest is exported at the buy-back rate. Evening peak units and night
+ * units are still bought from the grid at the full tariff, and fixed charges stay.
  */
 export function computeSavings(
   monthlyUnits: number[],
   genMonthly: number[],
   category: TariffCategory,
   r: TariffRates,
-  netMetering: boolean
+  netBilling: boolean,
+  opts: SavingsOptions = {}
 ): SavingsResult {
+  const share = Math.min(1, Math.max(0, opts.daytimeShare ?? DEFAULT_DAYTIME_SHARE[category]));
+  const exportRate = opts.exportRate != null && opts.exportRate >= 0 && Number.isFinite(opts.exportRate) ? opts.exportRate : r.exportRate;
+  const pr = pricing(category, r, opts);
+  const peakShare = pr.tou ? PEAK_SHARE : 0;
+  const gen = Array.from({ length: 12 }, (_, i) => Math.max(0, Number(genMonthly[i]) || 0));
   const usage = Array.from({ length: 12 }, (_, i) => Math.max(0, Number(monthlyUnits[i]) || 0));
-  const hasUsage = usage.some((u) => u > 0);
-  if (!hasUsage) {
+  const base = { category, exportRate, daytimeShare: share, fixedMonthly: pr.fixed, industrialClass: pr.cls, timeOfUse: pr.tou };
+  if (!usage.some((u) => u > 0)) {
     const typical = category === "domestic" ? 500 : 2000;
-    const rate = monthlyBill(typical, category, r) / typical;
-    const before = genMonthly.map((g) => g * rate);
+    const rate = (billUnits(typical * peakShare, typical * (1 - peakShare), category, r, pr) - pr.fixed * (1 + r.gst / 100)) / typical;
+    const selfUse = gen.map((g) => g * share);
+    const exported = gen.map((g, i) => (netBilling ? g - selfUse[i] : 0));
+    const exportCredit = exported.map((e) => e * exportRate);
+    const before = selfUse.map((s, i) => s * rate + exportCredit[i]);
     const yearSave = Math.round(before.reduce((a, b) => a + b, 0));
-    return { category, billBefore: before, billAfter: genMonthly.map(() => 0), exportCredit: genMonthly.map(() => 0), yearSave, monthSave: Math.round(yearSave / 12), avgRate: rate };
+    const zero = gen.map(() => 0);
+    return { ...base, billBefore: before, billAfter: zero, exportCredit, netBill: zero, selfUse, exported, imported: zero, yearSave, monthSave: Math.round(yearSave / 12), avgRate: rate };
   }
-  const billBefore = usage.map((u) => monthlyBill(u, category, r));
-  const billAfter = usage.map((u, i) => monthlyBill(Math.max(0, u - (genMonthly[i] || 0)), category, r));
-  const exportCredit = usage.map((u, i) => (netMetering ? Math.max(0, (genMonthly[i] || 0) - u) * r.exportRate : 0));
+  const billBefore: number[] = [], billAfter: number[] = [], exportCredit: number[] = [], netBill: number[] = [];
+  const selfUse: number[] = [], exported: number[] = [], imported: number[] = [];
+  usage.forEach((u, i) => {
+    const peakU = u * peakShare;
+    const offU = u - peakU;
+    const self = Math.min(gen[i], u * share, offU);
+    const exp = netBilling ? gen[i] - self : 0;
+    const before = billUnits(peakU, offU, category, r, pr);
+    const after = billUnits(peakU, offU - self, category, r, pr);
+    const credit = exp * exportRate;
+    billBefore.push(before); billAfter.push(after); exportCredit.push(credit); netBill.push(after - credit);
+    selfUse.push(self); exported.push(exp); imported.push(u - self);
+  });
   const yearSave = Math.round(billBefore.reduce((a, b, i) => a + b - billAfter[i] + exportCredit[i], 0));
   const totalUnits = usage.reduce((a, b) => a + b, 0);
   const avgRate = billBefore.reduce((a, b) => a + b, 0) / totalUnits;
-  return { category, billBefore, billAfter, exportCredit, yearSave, monthSave: Math.round(yearSave / 12), avgRate };
+  return { ...base, billBefore, billAfter, exportCredit, netBill, selfUse, exported, imported, yearSave, monthSave: Math.round(yearSave / 12), avgRate };
 }
 
 /** Basic sanity check for rates coming from the server. */

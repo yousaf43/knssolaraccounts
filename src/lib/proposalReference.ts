@@ -3,14 +3,15 @@ import { quotationPricing } from "@/lib/proposalOptions";
 import { printableProductFacts } from "@/lib/productSpecs";
 import ppibLogo from "@/assets/proposal/ppib-logo.png.asset.json";
 import { proposalCoverImage, proposalProjects } from "@/lib/proposalImagery";
-import { CATEGORY_LABEL, DEFAULT_TARIFF, computeSavings, resolveCategory, type TariffRecord } from "@/lib/electricityTariff";
+import { CATEGORY_LABEL, DEFAULT_TARIFF, INDUSTRIAL_CLASS_LABEL, type TariffRecord } from "@/lib/electricityTariff";
+import { proposalSavings } from "@/lib/proposalSavings";
+import { inverterSummary, inverterTotalKw, proposalInverters } from "@/lib/proposalInverters";
 
 /** Proposal print layout modelled on the supplied K&S reference PDF (navy bands, amber/orange/teal cards, cream panels). */
 const esc = (s: unknown) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const n0 = (n: number) => Math.round(n || 0).toLocaleString("en-PK");
 const pkr = (n: number) => `PKR ${n0(n)}`;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const SUN = [0.72, 0.82, 1.0, 1.1, 1.18, 1.12, 1.0, 0.98, 1.0, 0.92, 0.8, 0.7];
 const PHONE = "0328-0454939 | 0312-7973333";
 const ADDR = "Basement Ramzan Plaza, College Road, Bhakkar";
 
@@ -26,21 +27,27 @@ export function referenceProposalHtml(
   const pricing = quotationPricing(p);
   const kw = Number(p.systemKw) || 0;
   const type = p.systemType === "hybrid" ? "Hybrid" : p.systemType === "off-grid" ? "Off-Grid" : "On-Grid";
-  const hasInv = p.includeInverter !== false && (p.inverterKw || 0) > 0;
+  const invs = proposalInverters(p);
+  const hasInv = invs.length > 0;
+  const invKw = inverterTotalKw(invs);
+  const invText = inverterSummary(invs);
   const bat = p.battery;
   const batKwh = bat ? bat.units * bat.kwhEach : 0;
   const units = Array.from({ length: 12 }, (_, i) => Number(p.monthlyUnits?.[i]) || 0);
   const annualUnits = units.reduce((a, b) => a + b, 0);
   const hasUsage = annualUnits > 0;
   const avgUnits = annualUnits / 12;
-  const gen = SUN.map((f) => kw * 4.5 * 30 * f);
-  const annualGen = gen.reduce((a, b) => a + b, 0);
-  const { category } = resolveCategory(p.tariffCategory, p);
+  const est = proposalSavings({ ...p, systemKw: kw, monthlyUnits: units }, tariff);
+  const { gen, annualGen, category, sv, avgBefore, reduction } = est;
+  const avgAfter = Math.max(0, est.avgNet);
   const coverImage = proposalCoverImage(category);
-  const sv = computeSavings(units, gen, category, tariff.rates, p.netBilling);
-  const avgBefore = sv.billBefore.reduce((a, b) => a + b, 0) / 12;
-  const avgAfter = sv.billAfter.reduce((a, b) => a + b, 0) / 12;
-  const reduction = avgBefore ? Math.max(0, Math.min(100, Math.round(((avgBefore - avgAfter) / avgBefore) * 100))) : 0;
+  const tariffLabel = `${CATEGORY_LABEL[category] || category}${sv.industrialClass ? ` ${INDUSTRIAL_CLASS_LABEL[sv.industrialClass]}` : ""}`;
+  const rateText = sv.industrialClass
+    ? sv.timeOfUse
+      ? `Peak PKR ${tariff.rates.industrialClasses?.[sv.industrialClass]?.peak ?? "—"} / off-peak PKR ${tariff.rates.industrialClasses?.[sv.industrialClass]?.offPeak ?? "—"} per unit`
+      : `PKR ${tariff.rates.industrialClasses?.[sv.industrialClass]?.flat ?? tariff.rates.industrial} per unit`
+    : `About PKR ${(sv.avgRate || 0).toFixed(1)} per unit all-in`;
+  const pct = (a: number, b: number) => (b > 0 ? `${Math.round((a / b) * 100)}%` : "—");
   const total = pricing.total || 0;
   const yearSave = sv.yearSave || 0;
   const payback = yearSave > 0 ? total / yearSave : 0;
@@ -84,17 +91,17 @@ export function referenceProposalHtml(
 
   const equip = [
     box(`${esc(p.panelBrand)} Solar Panel`, `${p.panelQty} × ${p.panelWatt} Wp = ${panelKw.toFixed(2)} kWp<br>Warranty: ${esc(p.panelWarranty)}`, "am"),
-    hasInv ? box(`${esc(p.inverterBrand)} Inverter`, `${p.inverterKw} kW ${type}<br>Warranty: ${esc(p.inverterWarranty)}`, "orb") : "",
+    ...invs.map((x) => box(`${esc([x.brand, x.model].filter(Boolean).join(" ") || "")} Inverter`, `${x.qty > 1 ? `${x.qty} × ` : ""}${x.kw} kW ${type}${x.qty > 1 ? ` = ${+(x.kw * x.qty).toFixed(2)} kW` : ""}<br>Warranty: ${esc(x.warranty)}`, "orb")),
     bat ? box(`${esc(bat.brand)} Battery`, `${esc(bat.model)} ${esc(bat.type)}<br>${bat.units} × ${bat.kwhEach} kWh = ${batKwh.toFixed(1)} kWh<br>Warranty: ${esc(bat.warranty)}`, "tlb") : "",
   ].join("");
-  const flow = [`<div class="fl am">Solar Panels<small>${p.panelQty} × ${p.panelWatt} Wp</small></div>`, hasInv ? `<div class="fl or">Inverter<small>${p.inverterKw} kW</small></div>` : "", bat ? `<div class="fl tl">Battery<small>${batKwh.toFixed(1)} kWh</small></div>` : "", `<div class="fl nv">Loads / Grid<small>${p.netBilling ? "Net metering" : "Home / Business"}</small></div>`].filter(Boolean).join('<em>→</em>');
+  const flow = [`<div class="fl am">Solar Panels<small>${p.panelQty} × ${p.panelWatt} Wp</small></div>`, hasInv ? `<div class="fl or">${invs.length > 1 || invs[0].qty > 1 ? "Inverters" : "Inverter"}<small>${esc(invs.map((x) => `${x.qty > 1 ? `${x.qty} × ` : ""}${x.kw} kW`).join(" + "))}${invs.length > 1 || invs[0].qty > 1 ? ` = ${invKw} kW` : ""}</small></div>` : "", bat ? `<div class="fl tl">Battery<small>${batKwh.toFixed(1)} kWh</small></div>` : "", `<div class="fl nv">Loads / Grid<small>${p.netBilling ? "Net billing" : "Home / Business"}</small></div>`].filter(Boolean).join('<em>→</em>');
 
   const facts = (it: Proposal["items"][number]) => { const f = printableProductFacts(it); return f.length ? `<div class="fx">${f.map((x) => esc(x.text)).join(" • ")}</div>` : ""; };
   const priced = !p.hideItemPrices;
   const itemRows = pricing.items.map((it) => [`<b>${esc(it.brand)}</b> ${esc(it.description)}${it.priceSource === "missing" ? '<div class="fx">Price pending confirmation</div>' : ""}${it.estimated ? '<div class="fx">Estimated — subject to site survey</div>' : ""}${facts(it)}`, `${it.qty} ${esc(it.unit)}`, ...(priced ? [n0(it.unitPrice ?? 0), n0(it.amount ?? 0)] : [])]);
   const terms = (p.terms || "").split("\n").map((t) => t.trim()).filter(Boolean);
 
-  const warrantyRows = [["Solar panels", esc(p.panelWarranty), esc(p.panelBrand)], ...(hasInv ? [["Inverter", esc(p.inverterWarranty), esc(p.inverterBrand)]] : []), ...(bat ? [["Battery", esc(bat.warranty), esc(bat.brand)]] : []), ["Installation workmanship", "1 year", "K&amp;S Solar Energy"], ["Free maintenance", "1 year", "K&amp;S Solar Energy"]];
+  const warrantyRows = [["Solar panels", esc(p.panelWarranty), esc(p.panelBrand)], ...invs.map((x) => [`Inverter ${x.kw} kW${x.qty > 1 ? ` (× ${x.qty})` : ""}`, esc(x.warranty), esc(x.brand)]), ...(bat ? [["Battery", esc(bat.warranty), esc(bat.brand)]] : []), ["Installation workmanship", "1 year", "K&amp;S Solar Energy"], ["Free maintenance", "1 year", "K&amp;S Solar Energy"]];
 
   const abs = (u: string) => /^https?:/i.test(u) ? u : `${typeof window !== "undefined" ? window.location.origin : ""}${u}`;
   const badges = `<div class="badges">${[["/portfolio/logo-secp.png", "SECP", "Registered"], ["/portfolio/proposal/" + ppibLogo.original_filename, "PPIB", "Registered"], ["/portfolio/logo-pec.png", "PEC", "Registered"]].map(([f, a, b]) => `<div><span class="shield"><img src="${abs(f)}" alt="${a}"></span><small>${a}<br>${b}</small></div>`).join("")}</div>`;
@@ -128,22 +135,23 @@ export function referenceProposalHtml(
 
   const p4 = page("Client and Site<br>Understanding", "Survey and Load<br>Analysis", `
     <div class="g2 top">${tbl(["Client Details", ""], [["Client", esc(p.customerName || "—")], ["Organization", esc(p.companyName || "—")], ["Contact", esc(p.phone || "—")], ["Site address", esc(site)], ["Connection", esc(CATEGORY_LABEL[category] || category)], ["Electricity provider", esc(p.disco || "—")], ["Reference no.", esc(p.proposalNo)]], "kv")}
-    ${tbl(["Site Survey", ""], [["System type", type], ["Mounting", esc(p.structureType || "—")], ["Structures", String(p.structureQty || "—")], ["Earthing", p.earthing ? "Included" : "As required"], ["Net metering", p.netBilling ? "Yes" : "No"], ["Survey date", p.date ? formatDate(p.date) : "—"]], "kv")}</div>
+    ${tbl(["Site Survey", ""], [["System type", type], ["Mounting", esc(p.structureType || "—")], ["Structures", String(p.structureQty || "—")], ["Earthing", p.earthing ? "Included" : "As required"], ["Net billing", p.netBilling ? "Yes" : "No"], ...(p.sanctionedKw ? [["Sanctioned load", `${p.sanctionedKw} kW`]] : []), ["Survey date", p.date ? formatDate(p.date) : "—"]], "kv")}</div>
     ${h2("Electricity Consumption")}${tbl(["Month", "Units (kWh)", "Bill (PKR)"], [...MONTHS.map((m, i) => [m, units[i] ? n0(units[i]) : "—", sv.billBefore[i] ? n0(sv.billBefore[i]) : "—"]), ["<b>Average</b>", `<b>${n0(avgUnits)}</b>`, `<b>${n0(avgBefore)}</b>`]], "sm")}
-    ${h2("Client Objectives", "tl")}<div class="g3">${card("Reduce monthly electricity bill", "", "am s")}${card(bat || p.systemType !== "on-grid" ? "Backup during load-shedding" : "Protection from tariff increases", "", "tl s")}${card(p.netBilling ? "Export surplus via net metering" : "Run day-time loads on solar", "", "or s")}</div>`);
+    ${h2("Client Objectives", "tl")}<div class="g3">${card("Reduce monthly electricity bill", "", "am s")}${card(bat || p.systemType !== "on-grid" ? "Backup during load-shedding" : "Protection from tariff increases", "", "tl s")}${card(p.netBilling ? "Export surplus via net billing" : "Run day-time loads on solar", "", "or s")}</div>`);
 
   const p5 = page("Proposed Solution", `${kw} kW ${type}`, `
-    <p class="lead">Based on the survey and load analysis, we recommend a <b>${kw} kW</b> system built around ${esc(p.panelBrand)} panels${hasInv ? `, an ${esc(p.inverterBrand)} ${type.toLowerCase()} inverter` : ""}${bat ? ` and ${esc(bat.brand)} ${batKwh.toFixed(1)} kWh battery backup` : ""}.</p>
+    <p class="lead">Based on the survey and load analysis, we recommend a <b>${kw} kW</b> system built around ${esc(p.panelBrand)} panels${hasInv ? `, ${esc(invText)} ${type.toLowerCase()} inverter${invs.length > 1 || invs[0].qty > 1 ? `s (${invKw} kW total)` : ""}` : ""}${bat ? ` and ${esc(bat.brand)} ${batKwh.toFixed(1)} kWh battery backup` : ""}.</p>
     ${h2("System Flow")}<div class="flow">${flow}</div>
-    ${h2("Design Summary")}${tbl(["Parameter", "Specification"], [["DC array capacity", `${panelKw.toFixed(2)} kWp`], ["Panel configuration", `${p.panelQty} × ${p.panelWatt} Wp ${esc(p.panelBrand)}`], ...(hasInv ? [["Inverter", `${p.inverterKw} kW ${esc(p.inverterBrand)} (${type})`]] : []), ...(bat ? [["Battery storage", `${bat.units} × ${bat.kwhEach} kWh ${esc(bat.type)}`]] : []), ["Mounting structure", `${esc(p.structureType || "—")} (${p.structureQty || 0} structures)`], ["DC and AC protection", "Isolators, fuses, SPD, MCB / breakers"], ["Earthing and lightning arrestor", p.earthing ? "Included" : "Optional"], ["Monitoring", "WiFi / data logger"]])}
+    ${h2("Design Summary")}${tbl(["Parameter", "Specification"], [["DC array capacity", `${panelKw.toFixed(2)} kWp`], ["Panel configuration", `${p.panelQty} × ${p.panelWatt} Wp ${esc(p.panelBrand)}`], ...(hasInv ? [["Inverter" + (invs.length > 1 || invs[0].qty > 1 ? "s" : ""), `${esc(invText)} (${type})`], ...(invs.length > 1 || invs[0].qty > 1 ? [["Total inverter capacity", `${invKw} kW AC`], ["DC / AC ratio", invKw ? (panelKw / invKw).toFixed(2) : "—"]] : [])] : []), ...(bat ? [["Battery storage", `${bat.units} × ${bat.kwhEach} kWh ${esc(bat.type)}`]] : []), ["Mounting structure", `${esc(p.structureType || "—")} (${p.structureQty || 0} structures)`], ["DC and AC protection", "Isolators, fuses, SPD, MCB / breakers"], ["Earthing and lightning arrestor", p.earthing ? "Included" : "Optional"], ["Monitoring", "WiFi / data logger"]])}
     ${h2("Main Equipment")}<div class="g3">${equip}</div>`);
 
   const p6 = page("Performance and Savings", "Estimates for planning", `
     <p class="lead">The system is expected to generate about <b>${n0(annualGen)} kWh</b> in its first year. Output declines slowly as panels age and varies with season, temperature, dust and cloud cover.</p>
-    ${h2("Monthly Bill: Before and After")}<div class="g2">${card(pkr(avgBefore), "Current average bill", "nv big")}${card(pkr(avgAfter), "Estimated bill after solar", "am big")}</div>
+    ${h2("Monthly Bill: Before and After")}<div class="g2">${card(pkr(avgBefore), "Current average bill", "nv big")}${card(pkr(avgAfter), p.netBilling ? "Estimated bill after solar and export credit" : "Estimated bill after solar", "am big")}</div>
+    ${hasUsage ? `${h2(p.netBilling ? "How Solar Units Are Used (Net Billing)" : "How Solar Units Are Used", "nv")}${tbl(["Units per year", "kWh", "Share", "Value"], [["Used on site while the sun is up", n0(est.yearSelf), pct(est.yearSelf, annualGen), "Saves the full tariff"], ...(p.netBilling ? [["Exported to the grid", n0(est.yearExport), pct(est.yearExport, annualGen), `PKR ${sv.exportRate} per unit (${pkr(est.yearExport * sv.exportRate)}/yr)`]] : [["Not used (no net billing)", n0(annualGen - est.yearSelf), pct(annualGen - est.yearSelf, annualGen), "No credit"]]), ["Still bought from the grid (night and evening peak)", n0(est.yearImport), pct(est.yearImport, annualUnits) + " of use", tariffLabel]])}` : ""}
     ${h2("Expected Generation", "tl")}${tbl(["Parameter", "Value"], [["Average daily generation", `${n0(annualGen / 365)} kWh`], ["Average monthly generation", `${n0(annualGen / 12)} kWh`], ["Annual generation (Year 1)", `${n0(annualGen)} kWh`], ["Solar coverage of consumption", hasUsage ? `${Math.min(100, Math.round((annualGen / annualUnits) * 100))}%` : "—"], ["Annual panel degradation", "0.5%"], ["25-year cumulative generation", `${n0(lifeGen)} kWh`]])}
     ${h2("Return on Investment")}<div class="g4">${card(pkr(sv.monthSave), "Monthly savings", "cr")}${card(pkr(yearSave), "Annual savings", "am")}${card(`${pbTxt} years`, "Payback period", "tl")}${card(pkr(life), "25-year savings", "or")}</div>
-    <p class="note">Savings depend on tariff (${esc(CATEGORY_LABEL[category] || category)}), consumption pattern and applicable net billing terms at the time of operation. Figures are estimates, not guarantees.</p>`);
+    <p class="note">Savings depend on tariff (${esc(tariffLabel)}), day-time consumption (${Math.round(sv.daytimeShare * 100)}% assumed) and net billing terms at the time of operation. ${sv.fixedMonthly > 0 ? `Fixed / MDI charges of about ${pkr(sv.fixedMonthly)} per month (before tax) are not reduced by solar. ` : ""}Figures are estimates, not guarantees.</p>`);
 
   const p7 = page("Energy Yield and Impact", "Estimates for planning", `
     <p class="lead">Energy yield is estimated using site irradiance for Punjab, tilt, shading and typical system losses.</p>
@@ -155,9 +163,9 @@ export function referenceProposalHtml(
 
   const p8 = page("Financial Analysis", "25-year view", `
     ${h2("Cumulative Cash Flow and Payback")}${cashSvg}
-    <p class="note">Illustrative model: current tariff, panel degradation 0.5% per year, O&amp;M 1% of cost per year.</p>
+    <p class="note">Illustrative model: current tariff${p.netBilling ? `, net billing export at PKR ${sv.exportRate}/unit` : ""}, panel degradation 0.5% per year, O&amp;M 1% of cost per year.</p>
     <div class="g4">${card(`${pbTxt} yrs`, "Simple payback", "am")}${card(pbYear ? `${pbYear} yrs` : "—", "Cash payback incl. O&amp;M", "cr")}${card(`${n0(roi)}%`, "25-year ROI", "tl")}${card(pkr(life - total), "Net 25-year gain", "nv")}${card(`PKR ${lcoe.toFixed(1)}`, "LCOE per kWh", "or")}${card(pkr(yearSave), "Year-1 savings", "am")}${card(pkr(sv.monthSave), "Monthly savings", "cr")}${card(`PKR ${(sv.avgRate || 0).toFixed(1)}`, "Avg grid rate per unit", "tl")}</div>
-    ${h2("Assumptions")}${tbl(["Assumption", "Value"], [["Analysis period", "25 years"], ["Panel degradation", "0.5% per year"], ["Annual O&amp;M cost", "1% of system cost"], ["Tariff category", esc(CATEGORY_LABEL[category] || category)], ["Net metering", p.netBilling ? "Included" : "Not included"]])}`);
+    ${h2("Assumptions")}${tbl(["Assumption", "Value"], [["Analysis period", "25 years"], ["Panel degradation", "0.5% per year"], ["Annual O&amp;M cost", "1% of system cost"], ["Tariff category", esc(tariffLabel)], ["Grid rate", esc(rateText)], ...(sv.fixedMonthly > 0 ? [["Fixed / MDI charges", `${pkr(sv.fixedMonthly)} per month, unchanged by solar`]] : []), ["Day-time use", `${Math.round(sv.daytimeShare * 100)}% of consumption`], ["Billing method", p.netBilling ? "Net billing (NEPRA Prosumer Regulations 2026)" : "Self-consumption only"], ...(p.netBilling ? [["Export (buy-back) rate", `PKR ${sv.exportRate} per unit`]] : []), ["Tariff source", esc(`${tariff.source}${tariff.effectiveLabel ? `, ${tariff.effectiveLabel}` : ""}`)]])}`);
 
   const p9 = `<section class="pg auto">${head("Commercial Offer", `Quotation No. ${esc(p.proposalNo)}`)}<div class="bd">
     ${tbl(priced ? ["Item", "Qty", "Unit (PKR)", "Amount (PKR)"] : ["Item", "Qty"], itemRows, "qt")}

@@ -28,3 +28,26 @@ describe("proposal inverter/battery step", () => {
     expect(html).toContain("Battery");
   });
 });
+
+import { inverterSummary, inverterTotalKw, legacyInverterFields, proposalInverters } from "@/lib/proposalInverters";
+
+describe("multiple inverters in one system", () => {
+  const four = [{ brand: "Huawei", model: "SUN2000", kw: 150, qty: 4, warranty: "5 years" }];
+  it("totals quantity × size and describes each line", () => {
+    expect(inverterTotalKw(four)).toBe(600);
+    expect(inverterSummary(four)).toBe("4 × 150 kW Huawei SUN2000");
+    const mixed = [{ brand: "Huawei", kw: 100, qty: 2, warranty: "" }, { brand: "Itel", kw: 50, qty: 1, warranty: "" }];
+    expect(inverterTotalKw(mixed)).toBe(250);
+    expect(inverterSummary(mixed)).toBe("2 × 100 kW Huawei + 50 kW Itel");
+    expect(legacyInverterFields(mixed).inverterKw).toBe(250);
+  });
+  it("older proposals with one inverter still work", () => {
+    expect(proposalInverters({ inverterKw: 10, inverterBrand: "Itel", inverterWarranty: "3y" })).toEqual([{ brand: "Itel", model: "", kw: 10, qty: 1, warranty: "3y" }]);
+    expect(proposalInverters({ includeInverter: false, inverters: four })).toEqual([]);
+  });
+  it("the printed proposal lists every inverter", () => {
+    const html = capture({ ...base, systemKw: 700, panelQty: 1120, inverters: four, inverterKw: 600 });
+    expect(html).toContain("4 × 150 kW Huawei SUN2000");
+    expect(html).toContain("600 kW");
+  });
+});

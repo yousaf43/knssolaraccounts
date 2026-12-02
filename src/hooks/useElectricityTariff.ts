@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { DEFAULT_TARIFF, isValidRates, type TariffRecord } from "@/lib/electricityTariff";
+import { DEFAULT_TARIFF, isValidRates, newestTariff, type TariffRecord } from "@/lib/electricityTariff";
 
 type Row = { rates: unknown; source: string | null; effective_label: string | null; updated_at: string };
 
+/** Stored copy, unless the built-in rates took effect later (e.g. a stale source page). */
 const toRecord = (r: Row | null | undefined): TariffRecord | null =>
   r && isValidRates(r.rates)
-    ? { rates: r.rates, source: r.source || "NEPRA", effectiveLabel: r.effective_label || "", updatedAt: r.updated_at }
+    ? newestTariff({ rates: r.rates, source: r.source || "NEPRA", effectiveLabel: r.effective_label || "", updatedAt: r.updated_at })
     : null;
 
 /** Current DISCO tariff. Loads the saved copy, then asks the server to refresh it if it is older than 7 days. */

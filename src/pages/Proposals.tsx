@@ -33,7 +33,9 @@ import { attachmentPages } from "@/lib/attachmentPages";
 import { matchInventoryRate } from "@/lib/proposalRates";
 import { createCustomerSearch, tokenize } from "@/lib/search";
 import { useElectricityTariff } from "@/hooks/useElectricityTariff";
-import { CATEGORY_LABEL, resolveCategory, type TariffChoice } from "@/lib/electricityTariff";
+import { CATEGORY_LABEL, DEFAULT_DAYTIME_SHARE, INDUSTRIAL_CLASS_LABEL, type IndustrialClass, type TariffChoice } from "@/lib/electricityTariff";
+import { inverterRows, inverterSummary, inverterTotalKw, legacyInverterFields, proposalInverters, type ProposalInverter } from "@/lib/proposalInverters";
+import { proposalSavings } from "@/lib/proposalSavings";
 
 export interface ProposalItem {
   inventoryId?: string;
@@ -83,6 +85,8 @@ export interface Proposal {
   inverterWarranty: string;
   /** When false the system is panels-only (e.g. customer already has an inverter) */
   includeInverter: boolean;
+  /** Inverter lines; the single inverter fields above mirror their total for older layouts. */
+  inverters?: ProposalInverter[];
   structureQty: number;
   structureType: string;
   netBilling: boolean;
@@ -90,6 +94,13 @@ export interface Proposal {
   disco: string;
   /** Electricity connection type used for payback; "auto" = detected from customer details */
   tariffCategory?: TariffChoice;
+  /** Percent of units used while the sun is up; blank = typical for the connection type */
+  daytimeShare?: number | null;
+  /** PKR per exported unit under net billing; blank = current NEPRA rate */
+  exportRate?: number | null;
+  sanctionedKw?: number;
+  mdiKw?: number;
+  industrialClass?: IndustrialClass | "auto";
   battery: ProposalBattery | null;
   billSummary?: import('../../supabase/functions/_shared/proposal-planning').BillSummary;
   monthlyUnits: number[];
@@ -130,6 +141,7 @@ const emptyProposal = (): Omit<Proposal, "id" | "proposalNo"> => ({
   inverterBrand: "",
   inverterWarranty: "3 years replacement",
   includeInverter: true,
+  inverters: [{ brand: "", model: "", kw: 0, qty: 1, warranty: "3 years replacement" }],
   structureQty: 0,
   structureType: "L2 C-type",
   netBilling: false,
@@ -217,17 +229,14 @@ export default function Proposals() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
 
-  const detected = resolveCategory(form.tariffCategory, {
-    customerName: form.customerName,
-    companyName: form.companyName,
-    address: form.address,
-    systemKw: ((form.panelQty || 0) * (form.panelWatt || 0)) / 1000,
-    monthlyUnits: form.monthlyUnits,
-  });
   const systemKw = useMemo(
     () => +(((form.panelQty || 0) * (form.panelWatt || 0)) / 1000).toFixed(2),
     [form.panelQty, form.panelWatt]
   );
+  const preview = useMemo(() => proposalSavings({ ...form, systemKw }, tariff), [form, systemKw, tariff]);
+  const detected = { category: preview.category, reason: preview.reason };
+  const inverterList = inverterRows(form);
+  const inverterKwTotal = inverterTotalKw(proposalInverters(form));
   const itemsTotal = useMemo(
     () => form.items.reduce((a, it) => a + (it.amount || 0), 0),
     [form.items]
@@ -277,12 +286,29 @@ export default function Proposals() {
     const p = rowToProposal(r);
     setEditing(p);
     const { id: _id, proposalNo: _no, ...rest } = p;
-    setForm(rest);
+    setForm({ ...rest, inverters: inverterRows(rest) });
     setOpen(true);
   };
 
   const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) =>
     setForm((f) => ({ ...f, [key]: value }));
+
+  const setInverters = (update: (list: ProposalInverter[]) => ProposalInverter[]) =>
+    setForm((f) => {
+      const inverters = update(inverterRows(f));
+      return { ...f, inverters, ...legacyInverterFields(inverters.filter((x) => x.kw > 0 && x.qty > 0)) };
+    });
+  const setInverter = (i: number, patch: Partial<ProposalInverter>) =>
+    setInverters((list) => list.map((x, idx) => (idx === i ? { ...x, ...patch } : x)));
+
+  /** Assistant patches use the single inverter fields; turn them into one inverter line. */
+  const applyAssistant = (patch: Partial<typeof form>) =>
+    setForm((current) => {
+      const next = { ...current, ...patch };
+      if (!patch.inverters && ("inverterKw" in patch || "inverterBrand" in patch || "inverterWarranty" in patch))
+        next.inverters = [{ brand: next.inverterBrand || "", model: "", kw: Number(next.inverterKw) || 0, qty: 1, warranty: next.inverterWarranty || "" }];
+      return next;
+    });
 
   const withInventoryRate = (it: ProposalItem, overwrite: boolean): ProposalItem => {
     if (!overwrite && it.unitPrice > 0) return it;
@@ -325,11 +351,12 @@ export default function Proposals() {
           unitPrice: 0,
           amount: 0,
         });
-      if (f.includeInverter !== false && f.inverterKw > 0)
+      for (const inv of proposalInverters(f))
         items.push({
-          brand: f.inverterBrand,
-          description: `${f.inverterKw} kW ${f.systemType} inverter`,
-          qty: 1,
+          brand: inv.brand,
+          ...(inv.model ? { model: inv.model } : {}),
+          description: `${inv.kw} kW ${f.systemType} inverter${inv.warranty ? ` — ${inv.warranty} warranty` : ""}`,
+          qty: inv.qty,
           unit: "Nos",
           unitPrice: 0,
           amount: 0,
@@ -593,7 +620,7 @@ export default function Proposals() {
           </DialogHeader>
 
           <div className="space-y-6">
-            <ProposalAssistant draft={form} onApply={(patch) => setForm((current) => ({ ...current, ...patch }))} />
+            <ProposalAssistant draft={form} onApply={applyAssistant} />
             {/* System type */}
             <section>
               <h3 className="font-semibold text-sm mb-2">System Type</h3>
@@ -648,11 +675,29 @@ export default function Proposals() {
                   </label>
                 </div>
                 {form.includeInverter !== false && (
-                  <>
-                    <div><Label>Inverter size (kW)</Label><Input type="number" step="0.1" min={0} value={form.inverterKw || ""} onChange={(e) => set("inverterKw", +e.target.value)} /></div>
-                    <div><Label>Inverter brand</Label><Input value={form.inverterBrand} onChange={(e) => set("inverterBrand", e.target.value)} /></div>
-                    <div className="col-span-2"><Label>Inverter warranty</Label><Input value={form.inverterWarranty} onChange={(e) => set("inverterWarranty", e.target.value)} /></div>
-                  </>
+                  <div className="col-span-2 md:col-span-4 space-y-2 rounded-md border p-3">
+                    {inverterList.map((inv, i) => (
+                      <div key={i} className="grid grid-cols-2 md:grid-cols-[1fr_1fr_90px_70px_1fr_auto] gap-2 items-end">
+                        <div><Label>Inverter brand</Label><Input value={inv.brand} onChange={(e) => setInverter(i, { brand: e.target.value })} placeholder="Huawei" /></div>
+                        <div><Label>Model (optional)</Label><Input value={inv.model || ""} onChange={(e) => setInverter(i, { model: e.target.value })} placeholder="SUN2000-150K" /></div>
+                        <div><Label>Size (kW each)</Label><Input type="number" step="0.1" min={0} value={inv.kw || ""} onChange={(e) => setInverter(i, { kw: +e.target.value })} /></div>
+                        <div><Label>Qty</Label><Input type="number" min={1} value={inv.qty || ""} onChange={(e) => setInverter(i, { qty: Math.max(1, Math.round(+e.target.value) || 1) })} aria-label={`Inverter ${i + 1} quantity`} /></div>
+                        <div><Label>Warranty</Label><Input value={inv.warranty} onChange={(e) => setInverter(i, { warranty: e.target.value })} /></div>
+                        <Button type="button" variant="ghost" size="sm" disabled={inverterList.length < 2} onClick={() => setInverters((list) => list.filter((_, idx) => idx !== i))} aria-label={`Remove inverter ${i + 1}`}>
+                          <Trash2 className="w-4 h-4 text-destructive" />
+                        </Button>
+                      </div>
+                    ))}
+                    <div className="flex items-center justify-between flex-wrap gap-2">
+                      <Button type="button" variant="outline" size="sm" onClick={() => setInverters((list) => [...list, { brand: list[0]?.brand || "", model: "", kw: 0, qty: 1, warranty: list[0]?.warranty || "3 years replacement" }])}>
+                        <Plus className="w-4 h-4 mr-1" /> Add another inverter
+                      </Button>
+                      <p className="text-sm text-muted-foreground">
+                        Total inverter capacity: <b className="text-foreground">{inverterKwTotal} kW</b>
+                        {proposalInverters(form).length > 0 && <> ({inverterSummary(proposalInverters(form))})</>}
+                      </p>
+                    </div>
+                  </div>
                 )}
                 <div><Label>Structure qty</Label><Input type="number" min={0} value={form.structureQty || ""} onChange={(e) => set("structureQty", +e.target.value)} /></div>
                 <div><Label>Structure type</Label><Input value={form.structureType} onChange={(e) => set("structureType", e.target.value)} /></div>
@@ -754,7 +799,8 @@ export default function Proposals() {
                 </div>
                 <div className="text-xs text-muted-foreground space-y-1">
                   <p>
-                    Payback uses <b className="text-foreground">{CATEGORY_LABEL[detected.category]}</b> rates ({detected.reason}).
+                    Payback uses <b className="text-foreground">{CATEGORY_LABEL[detected.category]}</b> rates ({detected.reason})
+                    {preview.sv.industrialClass && <>, tariff <b className="text-foreground">{INDUSTRIAL_CLASS_LABEL[preview.sv.industrialClass]}</b>{preview.sv.timeOfUse ? " peak/off-peak" : ""}</>}.
                   </p>
                   <p>
                     Rates: {tariff.source}{tariff.effectiveLabel ? ` — ${tariff.effectiveLabel}` : ""}, last changed {formatDate(tariff.updatedAt)}.{" "}
@@ -764,6 +810,49 @@ export default function Proposals() {
                   </p>
                 </div>
               </div>
+              <div className="mt-3 grid grid-cols-2 md:grid-cols-4 gap-3">
+                <div>
+                  <Label>Day-time use (%)</Label>
+                  <Input type="number" min={0} max={100} value={form.daytimeShare ?? ""} placeholder={String(Math.round(DEFAULT_DAYTIME_SHARE[detected.category] * 100))} onChange={(e) => set("daytimeShare", e.target.value === "" ? null : Math.min(100, Math.max(0, +e.target.value)))} />
+                  <p className="text-[11px] text-muted-foreground mt-1">Share of units used while the sun is up</p>
+                </div>
+                {form.netBilling && (
+                  <div>
+                    <Label>Export rate (PKR/unit)</Label>
+                    <Input type="number" step="0.01" min={0} value={form.exportRate ?? ""} placeholder={String(tariff.rates.exportRate)} onChange={(e) => set("exportRate", e.target.value === "" ? null : Math.max(0, +e.target.value))} />
+                    <p className="text-[11px] text-muted-foreground mt-1">Net billing buy-back rate</p>
+                  </div>
+                )}
+                {detected.category === "industrial" && (
+                  <>
+                    <div>
+                      <Label>Industrial tariff</Label>
+                      <Select value={form.industrialClass || "auto"} onValueChange={(v) => set("industrialClass", v as IndustrialClass | "auto")}>
+                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="auto">Auto (by load)</SelectItem>
+                          {(Object.keys(INDUSTRIAL_CLASS_LABEL) as IndustrialClass[]).map((k) => (
+                            <SelectItem key={k} value={k}>{INDUSTRIAL_CLASS_LABEL[k]}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div><Label>Sanctioned load (kW)</Label><Input type="number" min={0} value={form.sanctionedKw || ""} onChange={(e) => set("sanctionedKw", +e.target.value)} /></div>
+                    <div><Label>MDI (kW, optional)</Label><Input type="number" min={0} value={form.mdiKw || ""} onChange={(e) => set("mdiKw", +e.target.value)} /></div>
+                  </>
+                )}
+              </div>
+              {systemKw > 0 && (
+                <div className="mt-3 rounded-md border bg-muted/40 p-3 text-xs grid grid-cols-2 md:grid-cols-4 gap-2" data-testid="savings-preview">
+                  <div>Used on site<br /><b className="text-sm text-foreground">{Math.round(preview.yearSelf).toLocaleString()} units/yr</b></div>
+                  <div>{form.netBilling ? `Exported @ PKR ${preview.sv.exportRate}` : "Not used (no net billing)"}<br /><b className="text-sm text-foreground">{Math.round(form.netBilling ? preview.yearExport : preview.annualGen - preview.yearSelf).toLocaleString()} units/yr</b></div>
+                  <div>Yearly saving<br /><b className="text-sm text-foreground">{formatCurrency(preview.sv.yearSave)}</b></div>
+                  <div>Payback<br /><b className="text-sm text-foreground">{preview.sv.yearSave > 0 && itemsTotal > 0 ? `${(itemsTotal / preview.sv.yearSave).toFixed(1)} years` : "—"}</b></div>
+                  {preview.annualGen > 0 && preview.yearSelf / preview.annualGen < 0.5 && (
+                    <p className="col-span-2 md:col-span-4 text-destructive">Most solar units go to the grid at the low buy-back rate. A smaller system or more day-time use would pay back faster.</p>
+                  )}
+                </div>
+              )}
             </section>
 
             {/* Quotation items */}
