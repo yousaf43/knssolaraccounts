@@ -36,6 +36,7 @@ import { useElectricityTariff } from "@/hooks/useElectricityTariff";
 import { CATEGORY_LABEL, DEFAULT_DAYTIME_SHARE, INDUSTRIAL_CLASS_LABEL, type IndustrialClass, type TariffChoice } from "@/lib/electricityTariff";
 import { inverterRows, inverterSummary, inverterTotalKw, legacyInverterFields, proposalInverters, type ProposalInverter } from "@/lib/proposalInverters";
 import { proposalSavings } from "@/lib/proposalSavings";
+import { proposalPaymentMethod } from "@/lib/proposalPayment";
 
 export interface ProposalItem {
   inventoryId?: string;
@@ -153,7 +154,7 @@ const emptyProposal = (): Omit<Proposal, "id" | "proposalNo"> => ({
   items: [],
   hideItemPrices: false,
   total: 0,
-  paymentMethod: "70% advance payment and 30% after delivery.",
+  paymentMethod: "Bank / Cash",
   delivery: "Within 1 week after PO.",
   terms: "",
   salesExec: "",
@@ -184,6 +185,7 @@ const rowToProposal = (r: Row): Proposal =>
     proposalNo: r.proposal_no,
     status: r.status,
     systemKw: Number(r.system_kw) || 0,
+    paymentMethod: proposalPaymentMethod(String(r.data.paymentMethod || "")),
   }) as Proposal;
 
 export default function Proposals() {

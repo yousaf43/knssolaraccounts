@@ -6,6 +6,7 @@ import { proposalCoverImage, proposalProjects } from "@/lib/proposalImagery";
 import { CATEGORY_LABEL, DEFAULT_TARIFF, INDUSTRIAL_CLASS_LABEL, type TariffRecord } from "@/lib/electricityTariff";
 import { proposalSavings } from "@/lib/proposalSavings";
 import { inverterSummary, inverterTotalKw, proposalInverters } from "@/lib/proposalInverters";
+import { proposalPaymentMethod } from "@/lib/proposalPayment";
 
 /** Proposal print layout modelled on the supplied K&S reference PDF (navy bands, amber/orange/teal cards, cream panels). */
 const esc = (s: unknown) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -170,7 +171,7 @@ export function referenceProposalHtml(
   const p9 = `<section class="pg auto">${head("Commercial Offer", `Quotation No. ${esc(p.proposalNo)}`)}<div class="bd">
     ${tbl(priced ? ["Item", "Qty", "Unit (PKR)", "Amount (PKR)"] : ["Item", "Qty"], itemRows, "qt")}
     <div class="totbar"><span>Total Investment</span><b>${pkr(total)}</b></div>
-    ${h2("Payment Terms")}<div class="g2 pay">${card("100%", "Full payment in advance with order", "pa")}${card(esc(p.paymentMethod || "Bank / Cash"), "Payment method", "pd")}</div>
+    ${h2("Payment Terms")}<div class="g2 pay">${card("100%", "Full payment in advance with order", "pa")}${card(esc(proposalPaymentMethod(p.paymentMethod)), "Payment method", "pd")}</div>
     ${p.delivery ? `<p class="note"><b>Delivery:</b> ${esc(p.delivery)}</p>` : ""}
     ${terms.length ? `${h2("Terms and Conditions", "nv")}<ol class="kt">${terms.map((t) => `<li${t.startsWith("!") ? ' class="red"' : ""}>${esc(t.replace(/^!\s*/, ""))}</li>`).join("")}</ol>` : ""}
     <div class="sig"><div>For the Client: ${esc(p.customerName)}, Date</div><div>For K&amp;S Solar Energy: ${esc(preparedBy)}${p.signedPhone ? ` (${esc(p.signedPhone)})` : ""}</div></div>

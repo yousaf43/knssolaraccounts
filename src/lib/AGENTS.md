@@ -1,1 +1,4 @@
 - Proposal imagery maps the resolved connection category to the cover and uses identity-bound portfolio photos. Keep optimized deployment copies alongside CDN pointers so independent Hostinger printing requires no Lovable asset proxy.
+- Proposal savings are shared between form and PDF; inverter JSON rows mirror legacy totals. Why: saved proposals and older assistants stay compatible.
+- Reference-layout PDF export captures .pg sections at full A4 width; legacy .page sections retain margins. Why: avoid empty exports and extra footer-only pages.
+- Normalize only the obsolete generated payment split with proposalPaymentMethod. Why: full advance terms must not contradict old defaults or overwrite real payment instructions.
