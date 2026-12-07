@@ -1,7 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { z } from 'npm:zod@3';
-import { buildSheetSnapshot, SHEET_ID, type Row } from './model.ts';
+import { buildSheetSnapshot, buildStockRows, SHEET_ID, type Row } from './model.ts';
 import { writeSheetSnapshot } from './writer.ts';
 import { drainSheetChanges, validSheetWebhook } from './automation.ts';
 
@@ -74,10 +74,10 @@ Deno.serve(async (req) => {
     const [invoices, receipts, inventory] = await Promise.all([
       readAll('invoices', 'id,number,customer,date,status,amount,payments,items'),
       readAll('receipts', 'id,invoice_number,customer,amount'),
-      readAll('inventory', 'id,name,category,product_type,sale_price,bundle_items'),
+      readAll('inventory', 'id,name,category,product_type,sale_price,bundle_items,qty,cost_price,sku,model,unique_code'),
     ]);
     const snapshot = buildSheetSnapshot(invoices, receipts, inventory);
-    return await writeSheetSnapshot(snapshot, gateway);
+    return await writeSheetSnapshot(snapshot, buildStockRows(inventory), gateway);
     };
     if (input.data.action === 'auto-sync') {
       const lease = input.data.lease;

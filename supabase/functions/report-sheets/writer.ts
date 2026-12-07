@@ -1,8 +1,8 @@
-import { revenueFormula, TABS, type Row, type buildSheetSnapshot } from './model.ts';
+import { revenueFormula, STOCK_TAB, TABS, type Row, type buildSheetSnapshot } from './model.ts';
 
 const cell = (value: string | number) => ({ userEnteredValue: typeof value === 'number' ? { numberValue: value } : { stringValue: value } });
 
-export async function writeSheetSnapshot(snapshot: ReturnType<typeof buildSheetSnapshot>, gateway: (path: string, method?: string, body?: unknown) => Promise<any>) {
+export async function writeSheetSnapshot(snapshot: ReturnType<typeof buildSheetSnapshot>, stock: { name: string; qty: number; cost: number }[], gateway: (path: string, method?: string, body?: unknown) => Promise<any>) {
     const metadata = await gateway('?fields=sheets.properties');
     const sheets: Row[] = metadata.sheets || [];
     let nextId = Math.max(0, ...sheets.map(sheet => sheet.properties.sheetId)) + 1;
@@ -21,6 +21,11 @@ export async function writeSheetSnapshot(snapshot: ReturnType<typeof buildSheetS
         setup.push({ updateSheetProperties: { properties: { sheetId: id, gridProperties: { rowCount } }, fields: 'gridProperties.rowCount' } });
       }
     }
+    const stockRows = Math.max(1000, STOCK_TAB.firstRow + stock.length);
+    const stockTab = sheets.find(sheet => sheet.properties.sheetId === STOCK_TAB.id);
+    if (!stockTab) setup.push({ addSheet: { properties: { sheetId: STOCK_TAB.id, title: STOCK_TAB.title, gridProperties: { rowCount: stockRows, columnCount: 3 } } } });
+    else if (stockTab.properties.gridProperties.rowCount < stockRows) setup.push({ updateSheetProperties: { properties: { sheetId: STOCK_TAB.id, gridProperties: { rowCount: stockRows } }, fields: 'gridProperties.rowCount' } });
+    const stockEnd = Math.max(stockRows, stockTab?.properties.gridProperties.rowCount || 0);
     if (setup.length) await gateway(':batchUpdate', 'POST', { requests: setup });
     const requests: Row[] = [];
     const write = (title: string, row: number, column: number, values: (string | number)[][]) => requests.push({ updateCells: { start: { sheetId: tabIds[title], rowIndex: row, columnIndex: column }, rows: values.map(values => ({ values: values.map(cell) })), fields: 'userEnteredValue' } });
@@ -39,6 +44,9 @@ export async function writeSheetSnapshot(snapshot: ReturnType<typeof buildSheetS
     })];
     // Range-based update clears old tail rows atomically; filtering never includes a stale sale.
     requests.push({ updateCells: { range: { sheetId: tabIds[TABS.data], startRowIndex: 0, endRowIndex: rowCount, startColumnIndex: 0, endColumnIndex: 8 }, rows: raw.map(values => ({ values: values.map(cell) })), fields: 'userEnteredValue' } });
+    if (!stockTab) requests.push({ updateCells: { start: { sheetId: STOCK_TAB.id, rowIndex: STOCK_TAB.firstRow - 1, columnIndex: 0 }, rows: [{ values: ['ITEM NAMES', 'QTY', 'PRICING'].map(cell) }], fields: 'userEnteredValue' } });
+    // Columns A:C only, below the user's headings; the range clears products that no longer exist.
+    requests.push({ updateCells: { range: { sheetId: STOCK_TAB.id, startRowIndex: STOCK_TAB.firstRow, endRowIndex: stockEnd, startColumnIndex: 0, endColumnIndex: 3 }, rows: stock.map(row => ({ values: [row.name, row.qty, row.cost].map(cell) })), fields: 'userEnteredValue' } });
     requests.push({ updateCells: { start: { sheetId: tabIds[TABS.sales], rowIndex: 8, columnIndex: 1 }, rows: [{ values: [{ userEnteredValue: { formulaValue: revenueFormula(snapshot.products.length) } }] }], fields: 'userEnteredValue' } });
     const range = (title: string, startRowIndex: number, endRowIndex: number, startColumnIndex = 0, endColumnIndex = 2) => ({ sheetId: tabIds[title], startRowIndex, endRowIndex, startColumnIndex, endColumnIndex });
     for (const title of [TABS.unpaid, TABS.sales]) {
@@ -53,5 +61,5 @@ export async function writeSheetSnapshot(snapshot: ReturnType<typeof buildSheetS
     }
     requests.push({ setDataValidation: { range: range(TABS.sales, 5, 7, 1, 2), rule: { condition: { type: 'DATE_IS_VALID' }, strict: true } } });
     await gateway(':batchUpdate', 'POST', { requests });
-    return { ok: true, syncedAt, outstanding: snapshot.outstanding, revenue: snapshot.revenue };
+    return { ok: true, syncedAt, outstanding: snapshot.outstanding, revenue: snapshot.revenue, stockItems: stock.length };
 }

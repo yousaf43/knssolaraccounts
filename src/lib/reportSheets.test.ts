@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildSheetSnapshot } from '../../supabase/functions/report-sheets/model';
+import { buildSheetSnapshot, buildStockRows } from '../../supabase/functions/report-sheets/model';
 import { getInvoicePaymentSummary } from '../utils/invoicePayments';
 
 describe('Google Sheet report totals', () => {
@@ -24,5 +24,14 @@ describe('Google Sheet report totals', () => {
     const snapshot = buildSheetSnapshot(invoices, [], [{ id: 'p', name: 'Panel', product_type: 'stock' }]);
     expect(snapshot.products.filter(p => p.date === 46328).reduce((s, p) => s + p.revenue, 0)).toBe(200);
     expect(snapshot.revenue).toBe(300);
+  });
+  it('stock tab lists stock products only with on-hand quantity and inventory cost price, merging the same product', () => {
+    const rows = buildStockRows([
+      { id: 'a', name: 'ITEL 580W', sku: 'P1', qty: 10, cost_price: 20000, product_type: 'stock' },
+      { id: 'b', name: 'ITEL 580W', sku: 'P1', qty: 5, cost_price: 20000 },
+      { id: 'c', name: 'Installation', qty: 0, cost_price: 0, product_type: 'non-stock' },
+      { id: 'd', name: 'Battery', qty: 0, cost_price: 150000, product_type: 'stock' },
+    ]);
+    expect(rows).toEqual([{ name: 'Battery', qty: 0, cost: 150000 }, { name: 'ITEL 580W', qty: 15, cost: 20000 }]);
   });
 });

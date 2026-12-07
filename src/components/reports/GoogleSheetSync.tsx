@@ -20,7 +20,7 @@ export function GoogleSheetSync() {
         throw new Error(message);
       }
       if (!data?.ok) throw new Error(data?.error || 'Could not update Google Sheet.');
-      toast.success('Google Sheet updated', { description: 'Reports 037 and 085 · ' + new Date(data.syncedAt).toLocaleString('en-GB') });
+      toast.success('Google Sheet updated', { description: 'Reports 037, 085 and stock list · ' + new Date(data.syncedAt).toLocaleString('en-GB') });
     } catch (error) {
       toast.error('Google Sheet not updated', { description: error instanceof Error ? error.message : 'Please try again.' });
     } finally { setBusy(false); }

@@ -51,6 +51,22 @@ export function buildSheetSnapshot(invoices: Row[], receipts: Row[], inventory: 
   return { outstanding, revenue: products.reduce((sum, row) => sum + row.revenue, 0), products };
 }
 
+/** Stock tab: one row per stock product (same merge key as Report 148), with on-hand quantity and inventory cost price. */
+export function buildStockRows(inventory: Row[]) {
+  const rows = new Map<string, { name: string; qty: number; cost: number }>();
+  for (const item of unique(inventory)) {
+    if ((item.product_type || 'stock') !== 'stock' || !String(item.name ?? '').trim()) continue;
+    const key = normal(item.unique_code) || `${normal(item.sku || item.name)}|${normal(item.model)}`;
+    const row = rows.get(key) || { name: String(item.name).trim(), qty: 0, cost: 0 };
+    row.qty += number(item.qty);
+    if (!row.cost) row.cost = number(item.cost_price);
+    rows.set(key, row);
+  }
+  return [...rows.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** The user's own tab is found by its permanent id, so renaming it never breaks sync; rows 1-3 (their headings) are never written. */
+export const STOCK_TAB = { id: 986647078, title: 'Stock', firstRow: 3 };
 export const TABS = { unpaid: '037 - Unpaid Total', sales: '085 - Product Revenue', data: '_KNS Product Sales' };
 export const SHEET_ID = '1KANVbJUAcJjPBM4n7PNbw-PPR07ZLx3SpTjPM0N5fcA';
 
