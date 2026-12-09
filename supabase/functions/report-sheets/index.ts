@@ -74,7 +74,7 @@ Deno.serve(async (req) => {
     const [invoices, receipts, inventory] = await Promise.all([
       readAll('invoices', 'id,number,customer,date,status,amount,payments,items'),
       readAll('receipts', 'id,invoice_number,customer,amount'),
-      readAll('inventory', 'id,name,category,product_type,sale_price,bundle_items,qty,cost_price,sku,model,unique_code'),
+      readAll('inventory', 'id,name,category,product_type,sale_price,bundle_items,qty,cost_price,sku,model,unique_code,location'),
     ]);
     const snapshot = buildSheetSnapshot(invoices, receipts, inventory);
     return await writeSheetSnapshot(snapshot, buildStockRows(inventory), gateway);

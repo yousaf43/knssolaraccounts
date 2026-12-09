@@ -9,7 +9,7 @@ import type {
 // =================== MAPPERS ===================
 
 // Customer
-const customerFromDb = (r: Record<string, unknown>): Customer => ({
+export const customerFromDb = (r: Record<string, unknown>): Customer => ({
   id: r.id as string,
   name: r.name as string,
   email: (r.email as string) || "",
@@ -25,7 +25,7 @@ const customerToDb = (c: Customer, userId: string) => ({
 });
 
 // Supplier
-const supplierFromDb = (r: Record<string, unknown>): Supplier => ({
+export const supplierFromDb = (r: Record<string, unknown>): Supplier => ({
   id: r.id as string, name: r.name as string, email: (r.email as string) || "",
   phone: (r.phone as string) || "", company: (r.company as string) || "",
   address: (r.address as string) || "", totalPaid: Number(r.total_paid) || 0,
@@ -139,7 +139,7 @@ const receiptToDb = (r: Receipt, userId: string) => ({
 });
 
 // Expense
-const expenseFromDb = (r: Record<string, unknown>): Expense => ({
+export const expenseFromDb = (r: Record<string, unknown>): Expense => ({
   id: r.id as string, date: (r.date as string) || "", category: (r.category as string) || "",
   description: (r.description as string) || "", amount: Number(r.amount) || 0,
   paymentMethod: (r.payment_method as string) || "",
@@ -229,6 +229,13 @@ function useTable<T extends { id: string }>(
   }, [userId, tableName, orderCol]);
 
   useEffect(() => { fetch(); }, [fetch]);
+
+  // Nexia AI writes straight to the database; reload this list when it changes this table.
+  useEffect(() => {
+    const onChange = (e: Event) => { if ((e as CustomEvent).detail === tableName) void fetch(); };
+    window.addEventListener("cb-data-changed", onChange);
+    return () => window.removeEventListener("cb-data-changed", onChange);
+  }, [fetch, tableName]);
 
   const upsert = useCallback(async (item: T) => {
     if (!userId) return;

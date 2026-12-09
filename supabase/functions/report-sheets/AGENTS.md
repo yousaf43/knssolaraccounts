@@ -1,3 +1,4 @@
 - Automatic Sheet sync is a company-bound database webhook with a leased revision queue; coalesce writes and preserve filters so concurrent accounting changes cannot overwrite newer totals. Keep preview unconfigured.
 - Webhook authentication uses a purpose-derived server credential; never expose it or the service key to app users.
 - Stock tab is addressed by its permanent sheet id and only columns A:C below row 3 are written; the user's headings, other columns and tab name stay theirs.
+- Stock tab lists Main Inventory only (location main or empty); Store Inventory rows are excluded. Why: the user's sheet must match the Inventory page.

@@ -51,11 +51,11 @@ export function buildSheetSnapshot(invoices: Row[], receipts: Row[], inventory: 
   return { outstanding, revenue: products.reduce((sum, row) => sum + row.revenue, 0), products };
 }
 
-/** Stock tab: one row per stock product (same merge key as Report 148), with on-hand quantity and inventory cost price. */
+/** Stock tab: one row per Main Inventory stock product (same merge key as Report 148), with on-hand quantity and inventory cost price. Store Inventory never reaches the sheet. */
 export function buildStockRows(inventory: Row[]) {
   const rows = new Map<string, { name: string; qty: number; cost: number }>();
   for (const item of unique(inventory)) {
-    if ((item.product_type || 'stock') !== 'stock' || !String(item.name ?? '').trim()) continue;
+    if ((item.product_type || 'stock') !== 'stock' || normal(item.location || 'main') !== 'main' || !String(item.name ?? '').trim()) continue;
     const key = normal(item.unique_code) || `${normal(item.sku || item.name)}|${normal(item.model)}`;
     const row = rows.get(key) || { name: String(item.name).trim(), qty: 0, cost: 0 };
     row.qty += number(item.qty);

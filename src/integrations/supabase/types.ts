@@ -859,6 +859,25 @@ export type Database = {
           },
         ]
       }
+      nexia_settings: {
+        Row: {
+          company_id: string
+          updated_at: string
+          write_enabled: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          company_id?: string
+          updated_at?: string
+          write_enabled?: boolean
+        }
+        Update: {
+          company_id?: string
+          updated_at?: string
+          write_enabled?: boolean
+        }
+        Relationships: []
+      }
       other_payments: {
         Row: {
           account: string | null
