@@ -12,6 +12,11 @@ import { supabase } from "@/integrations/supabase/client";
 import { FunctionsHttpError } from "@supabase/supabase-js";
 import { toast } from "sonner";
 import { saveDraft } from "@/lib/drafts";
+import { NexiaActionGate, type PendingAction } from "@/lib/nexiaActionGate";
+import { NEXIA_WRITE_PROMPT, NEXIA_WRITE_DECLARATIONS, NEXIA_WRITE_TOOLS } from "@/lib/nexiaActions";
+import { NEXIA_LIVE_PROMPT, NEXIA_TOOL_DECLARATIONS } from "@/lib/nexiaLiveTools";
+import { nexiaWriteEnabled, isNexiaApproval } from "@/lib/nexiaAccess";
+import { runNexiaWriteTool } from "@/lib/nexiaExecutor";
 
 
 type Attachment = { name: string; mimeType: string; data: string; size: number };
@@ -60,7 +65,30 @@ export function NexiaAssistant() {
   const [attaching, setAttaching] = useState(false);
   const [creatingDraft, setCreatingDraft] = useState(false);
   const navigate = useNavigate();
-  const { role, menuAccess } = useAuth();
+  const { role, menuAccess, user, company } = useAuth();
+  const [writeEnabled, setWriteEnabled] = useState(false);
+  const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
+  const gateRef = useRef<NexiaActionGate | null>(null);
+  if (!gateRef.current) gateRef.current = new NexiaActionGate(setPendingAction);
+  useEffect(() => {
+    let active = true;
+    const refresh = async () => {
+      try {
+        const enabled = company?.id ? await nexiaWriteEnabled(company.id) : false;
+        if (active) { setWriteEnabled(enabled); if (!enabled) gateRef.current?.cancel(); }
+      } catch { if (active) { setWriteEnabled(false); gateRef.current?.cancel(); } }
+    };
+    void refresh();
+    window.addEventListener('cb-nexia-access-changed', refresh);
+    return () => { active = false; window.removeEventListener('cb-nexia-access-changed', refresh); gateRef.current?.cancel(); };
+  }, [company?.id, open]);
+  const executeTool = async (name: string, args: Record<string, unknown>) => {
+    if (NEXIA_WRITE_TOOLS.has(name)) {
+      if (!user || !company || !gateRef.current) return { error: 'sign_in_required' };
+      return runNexiaWriteTool(name, args, { userId: user.id, companyId: company.id }, gateRef.current);
+    }
+    return runNexiaTool(name, args, { role, menuAccess, navigate, endSession: () => stopLive() });
+  };
   const [liveStatus, setLiveStatus] = useState<LiveStatus>("idle");
   const [liveLevel, setLiveLevel] = useState(0);
   const liveRef = useRef<NexiaLiveSession | null>(null);
@@ -84,11 +112,11 @@ export function NexiaAssistant() {
     const session = new NexiaLiveSession({
       onStatus: setLiveStatus,
       onLevel: setLiveLevel,
-      onUserText: (t, f) => upsertLive("user", t, f),
+      onUserText: (t, f) => { if (f) gateRef.current?.noteUserTurn(isNexiaApproval(t)); upsertLive("user", t, f); },
       onAssistantText: (t, f) => upsertLive("assistant", t, f),
-      onToolCall: (name, args) => runNexiaTool(name, args, { role, menuAccess, navigate, endSession: () => stopLive() }),
+      onToolCall: executeTool,
       onClose: (reason) => { liveRef.current = null; setMessages((p) => p.map((m) => ({ ...m, pending: false }))); if (reason) toast.info(reason); },
-    });
+    }, { prompt: NEXIA_LIVE_PROMPT + (writeEnabled ? NEXIA_WRITE_PROMPT : '\nWrite access is OFF. Read-only; do not claim to make changes.'), tools: [...NEXIA_TOOL_DECLARATIONS, ...(writeEnabled ? NEXIA_WRITE_DECLARATIONS : [])] });
     liveRef.current = session;
     try {
       // Start audio inside the click so the browser allows mic and sound.
@@ -179,10 +207,19 @@ export function NexiaAssistant() {
             .filter((m) => !m.error)
             .map((m) => ({ role: m.role, content: m.content })),
           attachments: files.map((f) => ({ name: f.name, mimeType: f.mimeType, data: f.data })),
+          actions: true,
         },
       });
       if (error) throw error;
-      const reply = data?.reply?.trim();
+      let reply = data?.reply?.trim();
+      if (data?.action && NEXIA_WRITE_TOOLS.has(data.action.name)) {
+        const result = await executeTool(data.action.name, data.action.args || {}) as Record<string, unknown>;
+        const waiting = gateRef.current?.current();
+        if (result.error) reply = `No change was made: ${String(result.error).replace(/_/g, ' ')}.`;
+        else if (result.status === 'done') reply = `Done: ${result.action}`;
+        else if (result.status === 'cancelled') reply = 'Cancelled. No change was made.';
+        else if (waiting) reply = `${waiting.summary}\n\n${waiting.destructive && waiting.confirmations > 0 ? 'Please confirm again: delete this record?' : 'Please confirm this change.'}`;
+      }
       if (!reply) throw new Error("Received an empty response");
       setMessages((prev) => [...prev, { role: "assistant", content: reply }]);
       speak(reply);
@@ -332,6 +369,7 @@ export function NexiaAssistant() {
     const content = text.trim();
     const files = attachments;
     if ((!content && files.length === 0) || loading) return;
+    gateRef.current?.noteUserTurn(isNexiaApproval(content));
     if (liveRef.current && content && files.length === 0) {
       if (liveRef.current.sendText(content)) {
         setMessages((prev) => [...prev, { role: "user", content }]);
@@ -362,6 +400,8 @@ export function NexiaAssistant() {
   };
 
   const clearChat = () => {
+    gateRef.current?.cancel();
+    stopLive();
     stopAudio();
     setMessages([GREETING]);
     setAttachments([]);
@@ -435,7 +475,7 @@ export function NexiaAssistant() {
           <div className="flex items-center justify-between px-4 py-3 border-b bg-primary text-primary-foreground">
             <div>
               <div className="font-semibold text-sm">Nexia AI</div>
-              <div className="text-[11px] opacity-80">Your business assistant</div>
+              <div className="text-[11px] opacity-80">{writeEnabled ? 'Write access enabled' : 'Read-only'}</div>
             </div>
             <div className="flex items-center gap-1">
               <button
@@ -469,6 +509,20 @@ export function NexiaAssistant() {
             </div>
           </div>
 
+          {pendingAction && <div className="border-b border-border bg-muted px-3 py-3 space-y-2" aria-label="Pending Nexia action">
+            <p className="text-xs break-words">{pendingAction.summary}</p>
+            <div className="flex items-center gap-2">
+              <Button size="sm" variant={pendingAction.destructive ? 'destructive' : 'default'} disabled={loading} onClick={async () => {
+                setLoading(true);
+                gateRef.current?.noteUserTurn(true);
+                try {
+                  const result = await executeTool('confirm_action', {}) as Record<string, unknown>;
+                  setMessages(prev => [...prev, { role: 'user', content: 'Yes, confirm this action.' }, { role: 'assistant', content: result.error ? `No change was made: ${String(result.error).replace(/_/g, ' ')}.` : result.status === 'done' ? `Done: ${result.action}` : 'Nothing has been deleted yet. Please confirm once more.' }]);
+                } catch (e) { toast.error(await extractError(e)); } finally { setLoading(false); }
+              }}>{pendingAction.destructive ? pendingAction.confirmations ? 'Confirm delete again' : 'Confirm delete (1/2)' : 'Confirm'}</Button>
+              <Button size="sm" variant="outline" disabled={loading} onClick={() => { gateRef.current?.cancel(); setMessages(prev => [...prev, { role: 'assistant', content: 'Cancelled. No change was made.' }]); }}>Cancel</Button>
+            </div>
+          </div>}
           {/* Messages */}
           <div ref={scrollRef} className="flex-1 overflow-y-auto p-3 space-y-3 bg-background">
             {messages.map((m, i) => (

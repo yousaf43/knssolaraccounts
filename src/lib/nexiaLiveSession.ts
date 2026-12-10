@@ -115,12 +115,14 @@ export class NexiaLiveSession {
       }
     }
     if (msg.toolCall?.functionCalls?.length) {
+      if (this.userBuf) { this.ev.onUserText(this.userBuf, true); this.userBuf = ""; }
       this.lastActivity = Date.now();
-      const functionResponses = await Promise.all(msg.toolCall.functionCalls.map(async (c: any) => {
+      const functionResponses = [];
+      for (const c of msg.toolCall.functionCalls) {
         let result: unknown;
         try { result = await this.ev.onToolCall(c.name, c.args || {}); } catch (e) { result = { error: e instanceof Error ? e.message : "failed" }; }
-        return { id: c.id, name: c.name, response: { result } };
-      }));
+        functionResponses.push({ id: c.id, name: c.name, response: { result } });
+      }
       this.ws?.readyState === WebSocket.OPEN && this.ws.send(JSON.stringify({ toolResponse: { functionResponses } }));
     }
     if (msg.goAway) this.stop("Session time limit reached — tap Live again to continue");

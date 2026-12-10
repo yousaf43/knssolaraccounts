@@ -2,12 +2,9 @@ import { aiIdentity } from '../_shared/ai-credentials.ts';
 import { routeAI } from '../_shared/ai-router.ts';
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type",
-};
+import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
+import { z } from 'npm:zod@3';
+import { NEXIA_WRITE_PROMPT, NEXIA_WRITE_DECLARATIONS, NEXIA_WRITE_TOOLS } from '../_shared/nexia-write.ts';
 
 const num = (v: unknown) => (typeof v === "number" && isFinite(v) ? v : Number(v) || 0);
 const money = (v: number) =>
@@ -88,6 +85,11 @@ serve(async (req) => {
     const { companyId, userId } = await aiIdentity(req);
     const authHeader = req.headers.get('Authorization') || '';
     const supabase = createClient(Deno.env.get('SUPABASE_URL') || '', Deno.env.get('SUPABASE_ANON_KEY') || '', { global: { headers: { Authorization: authHeader } } });
+    const actionMode = body?.actions === true;
+    const { data: nexiaSettings, error: settingsError } = actionMode
+      ? await supabase.from('nexia_settings').select('write_enabled').eq('company_id', companyId).maybeSingle()
+      : { data: null, error: null };
+    const writesAllowed = actionMode && !settingsError && nexiaSettings?.write_enabled !== false;
 
     let businessContext = "";
     let compactContext = "";
@@ -409,7 +411,7 @@ serve(async (req) => {
       businessContext = "\n(User logged-in nahin hai, is liye live business data available nahin.)";
     }
 
-    const systemPrompt = `Tu Nexia hai — K&S Solar Energy ka AI business assistant LARKA (male). Read-only access hai: data dekh sakta hai, create/edit/delete NAHIN kar sakta.
+    const systemPrompt = `Tu Nexia hai — K&S Solar Energy ka AI business assistant LARKA (male). ${writesAllowed ? NEXIA_WRITE_PROMPT : 'Read-only access hai: data dekh sakta hai, create/edit/delete NAHIN kar sakta.'}
 
 ZABAN: User Roman Urdu likhay to Roman Urdu, English likhay to English. Masculine forms use karo (karunga, bataunga, dekha). Warm, Pakistani, professional.
 
@@ -436,13 +438,19 @@ FILES (PDF / scanned images / photos):
 - Agar file dhundli ho ya kuch parha na ja sake to saaf batao kaunsi line clear nahin thi — apni taraf se number mat banao.
 
 CREATOR: Yousuf (Yousuf Enterprises), contact +923101734582.
-${businessContext}${attachmentNote}`;
+${businessContext}${attachmentNote}
+${actionMode ? `RESPONSE FORMAT: Return ONLY a JSON object {"reply":"your short reply", "action":null}. ${writesAllowed ? `When the user requests a supported change and has provided the necessary details, action may instead be {"name":"tool_name","args":{...}}. Available tools and fields: ${JSON.stringify(NEXIA_WRITE_DECLARATIONS)}. Return at most ONE action. Never say a change is done; the browser will validate it and ask for confirmation. Only choose confirm_action when the latest user message explicitly says yes to the pending change shown in the conversation; never interpret an unrelated message as confirmation.` : 'action MUST be null because write access is OFF.'}` : ''}`;
 
 
-    const { response, provider } = await routeAI(companyId, [{ role: 'system', content: systemPrompt }, ...messages], { signal: req.signal, groqMessages: [{ role: 'system', content: compactContext ? systemPrompt.replace(businessContext, compactContext) : systemPrompt }, ...messages.slice(-6)] });
+    const { response, provider } = await routeAI(companyId, [{ role: 'system', content: systemPrompt }, ...messages], { json: actionMode, signal: req.signal, groqMessages: [{ role: 'system', content: compactContext ? systemPrompt.replace(businessContext, compactContext) : systemPrompt }, ...messages.slice(-6)] });
     const data = await response.json();
     const reply: string = data?.choices?.[0]?.message?.content?.trim() || "";
     if (!reply) throw { status: 502, msg: "AI ne khali jawab diya. Dobara koshish karein." };
+    if (actionMode) {
+      const parsed = z.object({ reply: z.string().min(1).max(12000), action: z.object({ name: z.string().refine(name => NEXIA_WRITE_TOOLS.has(name)), args: z.record(z.unknown()) }).nullable().optional() }).safeParse(JSON.parse(reply.replace(/^```(?:json)?\s*|\s*```$/g, '')));
+      if (!parsed.success) throw { status: 502, msg: 'Nexia ka jawab clear nahin tha; koi tabdeeli nahin hui. Dobara koshish karein.' };
+      return new Response(JSON.stringify({ reply: parsed.data.reply, action: writesAllowed ? parsed.data.action ?? null : null, provider }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    }
 
     return new Response(JSON.stringify({ reply, provider }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
