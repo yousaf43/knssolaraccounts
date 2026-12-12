@@ -7,7 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
-import { Plus, Trash2, X, UserPlus, ChevronsUpDown, Check } from "lucide-react";
+import { Plus, Trash2, X, UserPlus, ChevronsUpDown, Check, BookmarkPlus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
@@ -21,6 +21,7 @@ import { getInvoicePaymentSummary } from "@/utils/invoicePayments";
 import { getAdhocBundleValue } from "@/lib/adhocBundle";
 import { useFormDraft } from "@/hooks/useFormDraft";
 import type { DraftKind } from "@/lib/drafts";
+import { sampleFromQuotation, sampleSeed, type QuotationSample } from "@/lib/quotationTools";
 
 export type InvoiceLedgerOption = { account: string; amount: number };
 
@@ -46,6 +47,10 @@ type Props = {
   draftKind?: DraftKind;
   /** Previously auto-saved form state to resume from. */
   initialDraft?: Record<string, unknown> | null;
+  /** Saved sample quotations the user can start from (quotation form only). */
+  samples?: QuotationSample[];
+  /** Saves the current items and pricing as a reusable sample. */
+  onSaveSample?: (sample: QuotationSample) => Promise<void> | void;
 };
 
 
@@ -67,7 +72,7 @@ type InvoiceDraftData = {
   advanceRef: string;
 };
 
-export function InvoiceForm({ customers, inventory = [], onSave, onCancel, editInvoice, nextNumber, onAddCustomer, accounts: propAccounts, receipts = [], initialLedger = null, draftKind = "invoice", initialDraft = null }: Props) {
+export function InvoiceForm({ customers, inventory = [], onSave, onCancel, editInvoice, nextNumber, onAddCustomer, accounts: propAccounts, receipts = [], initialLedger = null, draftKind = "invoice", initialDraft = null, samples, onSaveSample }: Props) {
   const { formatCurrency, formatDate } = useSettings();
   const accounts = propAccounts || [];
   const draft = (initialDraft || undefined) as Partial<InvoiceDraftData> | undefined;
@@ -90,6 +95,23 @@ export function InvoiceForm({ customers, inventory = [], onSave, onCancel, editI
   const [items, setItems] = useState<InvoiceItem[]>(
     draft?.items ?? editInvoice?.items ?? [{ description: "", qty: 1, rate: 0, amount: 0 }]
   );
+  const isQuotation = draftKind === "quotation";
+  const docWord = isQuotation ? "Quotation" : "Invoice";
+  const [sampleName, setSampleName] = useState("");
+  const [sampleOpen, setSampleOpen] = useState(false);
+  const loadSample = (id: string) => {
+    const sample = samples?.find((x) => x.id === id);
+    if (!sample) return;
+    const seed = sampleSeed(sample);
+    setItems(seed.items.length ? seed.items : [{ description: "", qty: 1, rate: 0, amount: 0 }]);
+    setNotes(seed.notes); setTax(seed.tax); setDiscount(seed.discount);
+    if (seed.projectName) setProjectName(seed.projectName);
+  };
+  const saveAsSample = async () => {
+    if (!sampleName.trim() || !onSaveSample) return;
+    await onSaveSample(sampleFromQuotation(sampleName, { projectName, items, notes, tax, discount }));
+    setSampleName(""); setSampleOpen(false);
+  };
   const [showQuickAdd, setShowQuickAdd] = useState(false);
   const [quickName, setQuickName] = useState("");
   const [quickCompany, setQuickCompany] = useState("");
@@ -379,7 +401,7 @@ export function InvoiceForm({ customers, inventory = [], onSave, onCancel, editI
     <form onSubmit={handleSubmit} className="space-y-6">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <h2 className="text-xl font-bold">{editInvoice ? "Edit Invoice" : "New Invoice"}</h2>
+          <h2 className="text-xl font-bold">{editInvoice ? `Edit ${docWord}` : `New ${docWord}`}</h2>
           {savedAt && (
             <span className="text-xs text-muted-foreground">
               Draft saved {new Date(savedAt).toLocaleTimeString()}
@@ -391,9 +413,41 @@ export function InvoiceForm({ customers, inventory = [], onSave, onCancel, editI
         </Button>
       </div>
 
+      {isQuotation && (samples || onSaveSample) && (
+        <div className="flex flex-wrap items-end gap-2 rounded-lg border bg-muted/30 p-3">
+          <div className="min-w-[220px] flex-1">
+            <Label>Start from a sample quotation</Label>
+            <Select value="" onValueChange={loadSample} disabled={!samples?.length}>
+              <SelectTrigger className="mt-1 bg-background" aria-label="Load sample quotation">
+                <SelectValue placeholder={samples?.length ? "Choose a sample to fill the items" : "No samples saved yet"} />
+              </SelectTrigger>
+              <SelectContent>
+                {(samples || []).map((x) => (
+                  <SelectItem key={x.id} value={x.id}>{x.name} ({x.items.length} item{x.items.length === 1 ? "" : "s"})</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          {onSaveSample && (
+            <Popover open={sampleOpen} onOpenChange={setSampleOpen}>
+              <PopoverTrigger asChild>
+                <Button type="button" variant="outline"><BookmarkPlus className="w-4 h-4 mr-1" /> Save as sample</Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-72 space-y-2">
+                <Label htmlFor="sample-name">Sample name</Label>
+                <Input id="sample-name" value={sampleName} onChange={(e) => setSampleName(e.target.value)} placeholder="e.g. 5kW Hybrid System"
+                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void saveAsSample(); } }} />
+                <p className="text-[11px] text-muted-foreground">Saves the items, rates, notes, tax and discount. Customer and dates are not saved.</p>
+                <Button type="button" size="sm" className="w-full" disabled={!sampleName.trim() || !items.some((i) => (i.description || "").trim())} onClick={() => void saveAsSample()}>Save sample</Button>
+              </PopoverContent>
+            </Popover>
+          )}
+        </div>
+      )}
+
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div>
-          <Label>Invoice Number</Label>
+          <Label>{docWord} Number</Label>
           <Input value={editInvoice?.number || nextNumber} readOnly disabled className="mt-1 bg-muted/50" />
           <p className="mt-1 text-[11px] text-muted-foreground">Auto-generated and locked</p>
         </div>

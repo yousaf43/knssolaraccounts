@@ -2,14 +2,16 @@ import React, { useState, useRef, useEffect, useMemo } from "react";
 import { usePagination } from "@/hooks/usePagination";
 import { TablePagination } from "@/components/TablePagination";
 import { getInitialInvoices, getInitialCustomers, getInitialSalesOrders, getInitialReceipts, getInitialInventory, type Invoice, type SalesOrder, type Receipt, type Customer, type InventoryItem, type Quotation } from "@/data/mockData";
-import { useInvoicesCloud, useSalesOrdersCloud, useReceiptsCloud, useCustomersCloud, useInventoryCloud, useQuotationsCloud, useLedgerEntriesCloud, useAccountsCloud } from "@/hooks/useAppData";
+import { useInvoicesCloud, useSalesOrdersCloud, useReceiptsCloud, useCustomersCloud, useInventoryCloud, useQuotationsCloud, useQuotationSamplesCloud, useLedgerEntriesCloud, useAccountsCloud } from "@/hooks/useAppData";
+import { downloadQuotationExcel, quotationTotals, sampleFromQuotation, sampleSeed, shareQuotationOnWhatsApp, type QuotationSample } from "@/lib/quotationTools";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { DateInput } from "@/components/ui/date-input";
-import { Plus, Eye, Trash2, Edit, Download, ShoppingCart, FileText, Receipt as ReceiptIcon, List, Upload, Maximize2, X, FileDown, CheckCircle, CreditCard, ChevronDown, ChevronUp, Printer, ClipboardList, ArrowRight, RotateCcw, ArrowLeftRight, CheckCircle2, Filter, BookOpen } from "lucide-react";
+import { Plus, Eye, Trash2, Edit, Download, ShoppingCart, FileText, Receipt as ReceiptIcon, List, Upload, Maximize2, X, FileDown, CheckCircle, CreditCard, ChevronDown, ChevronUp, Printer, ClipboardList, ArrowRight, RotateCcw, ArrowLeftRight, CheckCircle2, Filter, BookOpen, MessageCircle, FileSpreadsheet, BookmarkPlus, Bookmark } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ConfirmDeleteDialog } from "@/components/ConfirmDeleteDialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -130,6 +132,11 @@ export default function Invoices() {
     return Array.from(byKey.values());
   }, [inventory]);
   const { data: quotations, upsert: upsertQuotation, remove: removeQuotation, setData: setQuotations } = useQuotationsCloud();
+  const { data: quotationSamples, upsert: upsertSample, remove: removeSample } = useQuotationSamplesCloud();
+  const [sampleSeedData, setSampleSeedData] = useState<Record<string, unknown> | null>(null);
+  const [samplesOpen, setSamplesOpen] = useState(false);
+  const [sampleSource, setSampleSource] = useState<Quotation | null>(null);
+  const [sampleNameInput, setSampleNameInput] = useState("");
   const { data: ledger, setData: setLedger, upsert: upsertLedger, remove: removeLedger } = useLedgerEntriesCloud();
   const { data: cloudAccounts } = useAccountsCloud();
   const savedWorkspaceRef = useRef<InvoiceWorkspace | null>(readInvoiceWorkspace());
@@ -277,7 +284,7 @@ export default function Invoices() {
     }
   }, [view]);
 
-  const goList = () => { setView("list"); setEditInvoice(null); setEditOrder(null); setEditReceipt(null); setEditQuotation(null); setPreviewInvoice(null); setPreviewSO(null); setReceivePaymentInvoice(null); setResumeDraft(null); };
+  const goList = () => { setView("list"); setEditInvoice(null); setEditOrder(null); setEditReceipt(null); setEditQuotation(null); setPreviewInvoice(null); setPreviewSO(null); setReceivePaymentInvoice(null); setResumeDraft(null); setSampleSeedData(null); };
 
   // --- Resume an auto-saved draft (?draft=<kind>:<docId>) ---
   useEffect(() => {
@@ -777,6 +784,28 @@ export default function Invoices() {
     removeQuotation(id);
     toast.success("Quotation deleted");
   };
+  const handleSaveSample = async (sample: QuotationSample) => {
+    try {
+      await upsertSample(sample);
+      toast.success(`Sample "${sample.name}" saved`);
+    } catch {
+      toast.error("Could not save the sample. Please try again.");
+    }
+  };
+  const handleUseSample = (sample: QuotationSample) => {
+    setEditQuotation(null); setResumeDraft(null);
+    setSampleSeedData(sampleSeed(sample));
+    setSamplesOpen(false);
+    setView("quotation-form");
+  };
+  const handleDeleteSample = async (sample: QuotationSample) => {
+    await removeSample(sample.id);
+    toast.success(`Sample "${sample.name}" deleted`);
+  };
+  const quotationPhone = (q: Quotation) => {
+    const norm = (v?: string | null) => (v ?? "").trim().toLowerCase();
+    return customers.find((c) => norm(c.name) === norm(q.customer) || norm(`${c.name} [${c.company}]`) === norm(q.customer))?.phone;
+  };
   const handleConvertQuotationToSO = async (q: Quotation) => {
     const newSO: SalesOrder = {
       id: crypto.randomUUID(),
@@ -975,7 +1004,7 @@ export default function Invoices() {
     return <ReceiptForm onSave={handleSaveReceipt} onSaveBulk={handleSaveBulkReceipts} onCancel={goList} customers={customers} invoices={invoices} receipts={receipts} editReceipt={null} nextNumber={nextDocNumber("RCP", receipts.map(r => r.number))} accounts={cloudAccounts as any} prefillInvoice={receivePaymentInvoice} />;
   }
   if (view === "quotation-form") {
-    return <InvoiceForm onSave={(inv) => handleSaveQuotation(inv as unknown as Quotation)} onCancel={goList} customers={customers} inventory={mainInventory} editInvoice={editQuotation as unknown as Invoice | null} onAddCustomer={handleAddCustomer} nextNumber={editQuotation ? editQuotation.number : nextDocNumber("QTN", quotations.map(q => q.number))} accounts={cloudAccounts as any} draftKind="quotation" initialDraft={draftDataFor("quotation")} />;
+    return <InvoiceForm onSave={(inv) => handleSaveQuotation(inv as unknown as Quotation)} onCancel={goList} customers={customers} inventory={mainInventory} editInvoice={editQuotation as unknown as Invoice | null} onAddCustomer={handleAddCustomer} nextNumber={editQuotation ? editQuotation.number : nextDocNumber("QTN", quotations.map(q => q.number))} accounts={cloudAccounts as any} draftKind="quotation" initialDraft={sampleSeedData ?? draftDataFor("quotation")} samples={quotationSamples} onSaveSample={handleSaveSample} />;
   }
   if (view === "form") {
     if (activeTab === "sales-orders" || editOrder) {
@@ -1234,7 +1263,10 @@ export default function Invoices() {
 
         {/* Quotations Tab */}
         <TabsContent value="quotations">
-          <div className="flex items-center justify-end px-4 py-2">
+          <div className="flex items-center justify-between gap-2 px-4 py-2">
+            <Button variant="outline" size="sm" onClick={() => setSamplesOpen(true)}>
+              <Bookmark className="w-4 h-4 mr-1" /> Sample Quotations ({quotationSamples.length})
+            </Button>
             <span className="text-xs text-muted-foreground">{filteredQuotations.length} quotation(s)</span>
           </div>
           <div className="bg-card rounded-lg border">
@@ -1268,6 +1300,9 @@ export default function Invoices() {
                               <ArrowRight className="w-4 h-4 text-success" />
                             </button>
                           )}
+                          <button className="p-1.5 rounded hover:bg-green-50 transition-colors" title="Share on WhatsApp" aria-label={`Share ${q.number} on WhatsApp`} onClick={() => shareQuotationOnWhatsApp(q, quotationPhone(q), settings, { money: formatCurrency, date: formatDate })}><MessageCircle className="w-4 h-4 text-green-600" /></button>
+                          <button className="p-1.5 rounded hover:bg-muted transition-colors" title="Export to Excel" aria-label={`Export ${q.number} to Excel`} onClick={() => void downloadQuotationExcel(q, { name: settings.companyName, phone: settings.companyPhone }, { date: formatDate })}><FileSpreadsheet className="w-4 h-4 text-muted-foreground" /></button>
+                          <button className="p-1.5 rounded hover:bg-muted transition-colors" title="Save as sample" aria-label={`Save ${q.number} as sample`} onClick={() => { setSampleSource(q); setSampleNameInput(q.projectName || ""); }}><BookmarkPlus className="w-4 h-4 text-muted-foreground" /></button>
                           <button className="p-1.5 rounded hover:bg-muted transition-colors" title="Edit" onClick={() => { setEditQuotation(q); setView("quotation-form"); }}><Edit className="w-4 h-4 text-muted-foreground" /></button>
                           <ConfirmDeleteDialog onConfirm={() => handleDeleteQuotation(q.id)} title="Delete Quotation?" description={`Delete quotation ${q.number}?`} />
                         </div>

@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import type { QuotationSample } from "@/lib/quotationTools";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import type {
@@ -451,6 +452,17 @@ export const useBillsCloud = () => useTable("bills", billFromDb, billToDb);
 export const usePurchasePaymentsCloud = () => useTable("purchase_payments", purchasePaymentFromDb, purchasePaymentToDb);
 export const useStockAdjustmentsCloud = () => useTable("stock_adjustments", stockAdjFromDb, stockAdjToDb, "created_at");
 export const useQuotationsCloud = () => useTable("quotations", quotationFromDb, quotationToDb);
+
+const quotationSampleFromDb = (r: Record<string, unknown>): QuotationSample => ({
+  id: r.id as string, name: (r.name as string) || "", projectName: (r.project_name as string) || "",
+  items: (r.items as QuotationSample["items"]) || [], notes: (r.notes as string) || "",
+  tax: Number(r.tax) || 0, discount: Number(r.discount) || 0,
+});
+const quotationSampleToDb = (s: QuotationSample, userId: string) => ({
+  id: s.id, user_id: userId, name: s.name, project_name: s.projectName, items: s.items,
+  notes: s.notes, tax: s.tax, discount: s.discount,
+});
+export const useQuotationSamplesCloud = () => useTable("quotation_samples", quotationSampleFromDb, quotationSampleToDb);
 export const useAccountsCloud = () => useTable("accounts", accountFromDb, accountToDb);
 export const useLedgerEntriesCloud = () => useTable("ledger_entries", ledgerFromDb, ledgerToDb);
 export const useOtherPaymentsCloud = () => useTable("other_payments", otherPaymentFromDb, otherPaymentToDb);

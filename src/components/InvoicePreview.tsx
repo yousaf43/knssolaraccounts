@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Printer, X } from "lucide-react";
+import { Printer, X, MessageCircle, FileSpreadsheet } from "lucide-react";
+import { downloadQuotationExcel, shareQuotationOnWhatsApp } from "@/lib/quotationTools";
 import type { Invoice, Receipt } from "@/data/mockData";
 import { useSettings } from "@/contexts/SettingsContext";
 import { getInvoicePaymentSummary } from "@/utils/invoicePayments";
@@ -147,6 +148,16 @@ export function InvoicePreview({ invoice, onClose, receipts = [], customerOutsta
             <option value="80mm">Thermal 80mm</option>
             <option value="58mm">Thermal 58mm</option>
           </select>
+          {isQuotation && (
+            <>
+              <Button variant="outline" size="sm" className="border-green-600 text-green-700 hover:bg-green-50 hover:text-green-800" onClick={() => shareQuotationOnWhatsApp(invoice, customerPhone, settings, { money: formatCurrency, date: formatDate })}>
+                <MessageCircle className="w-4 h-4 mr-1" /> Share on WhatsApp
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => void downloadQuotationExcel(invoice, { name: settings.companyName, phone: settings.companyPhone }, { date: formatDate })}>
+                <FileSpreadsheet className="w-4 h-4 mr-1" /> Excel
+              </Button>
+            </>
+          )}
           <Button variant="outline" size="sm" onClick={handlePrint}>
             <Printer className="w-4 h-4 mr-1" /> Print
           </Button>
