@@ -1,3 +1,4 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect, useCallback } from "react";
 import type { QuotationSample } from "@/lib/quotationTools";
 import { supabase } from "@/integrations/supabase/client";
@@ -117,13 +118,13 @@ const quotationFromDb = (r: Record<string, unknown>): Quotation => ({
   dueDate: (r.due_date as string) || "", amount: Number(r.amount) || 0,
   status: (r.status as Quotation["status"]) || "draft",
   items: (r.items as Quotation["items"]) || [],
-  notes: (r.notes as string) || "", tax: Number(r.tax) || 0,
+  notes: (r.notes as string) || "", tax: Number(r.tax) || 0, discount: Number(r.discount) || 0,
 });
 const quotationToDb = (q: Quotation, userId: string) => ({
   id: q.id, user_id: userId, number: q.number, document_number: q.documentNumber || "",
   project_name: q.projectName || "", customer: q.customer, date: q.date, due_date: q.dueDate,
   amount: q.amount, status: q.status, items: q.items || [], notes: q.notes || "",
-  tax: q.tax || 0,
+  tax: q.tax || 0, discount: q.discount || 0,
 });
 
 // Receipt
@@ -462,7 +463,32 @@ const quotationSampleToDb = (s: QuotationSample, userId: string) => ({
   id: s.id, user_id: userId, name: s.name, project_name: s.projectName, items: s.items,
   notes: s.notes, tax: s.tax, discount: s.discount,
 });
-export const useQuotationSamplesCloud = () => useTable("quotation_samples", quotationSampleFromDb, quotationSampleToDb);
+export function useQuotationSamplesCloud() {
+  const { user, company } = useAuth();
+  const queryClient = useQueryClient();
+  const queryKey = ["quotation-samples", company?.id, user?.id];
+  const query = useQuery({
+    queryKey, enabled: !!user && !!company,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("quotation_samples" as never).select("*").order("created_at", { ascending: false });
+      if (error) throw error;
+      return ((data || []) as Record<string, unknown>[]).map(quotationSampleFromDb);
+    },
+  });
+  const reload = () => queryClient.invalidateQueries({ queryKey });
+  const upsert = async (sample: QuotationSample) => {
+    if (!user || !company) throw new Error("Please sign in before saving samples");
+    const { error } = await supabase.from("quotation_samples" as never).upsert({ ...quotationSampleToDb(sample, user.id), company_id: company.id } as never, { onConflict: "id" });
+    if (error) throw error;
+    await reload();
+  };
+  const remove = async (id: string) => {
+    const { error } = await supabase.from("quotation_samples" as never).delete().eq("id", id);
+    if (error) throw error;
+    await reload();
+  };
+  return { data: query.data || [], loading: query.isLoading, error: query.error, upsert, remove };
+}
 export const useAccountsCloud = () => useTable("accounts", accountFromDb, accountToDb);
 export const useLedgerEntriesCloud = () => useTable("ledger_entries", ledgerFromDb, ledgerToDb);
 export const useOtherPaymentsCloud = () => useTable("other_payments", otherPaymentFromDb, otherPaymentToDb);

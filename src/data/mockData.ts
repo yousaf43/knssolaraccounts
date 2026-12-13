@@ -96,6 +96,7 @@ export type Quotation = {
   items: InvoiceItem[];
   notes?: string;
   tax?: number;
+  discount?: number;
 };
 
 export type Receipt = {

@@ -150,7 +150,7 @@ export function InvoicePreview({ invoice, onClose, receipts = [], customerOutsta
           </select>
           {isQuotation && (
             <>
-              <Button variant="outline" size="sm" className="border-green-600 text-green-700 hover:bg-green-50 hover:text-green-800" onClick={() => shareQuotationOnWhatsApp(invoice, customerPhone, settings, { money: formatCurrency, date: formatDate })}>
+              <Button variant="outline" size="sm" className="border-success/50 text-success hover:bg-success/10 hover:text-success" onClick={() => shareQuotationOnWhatsApp(invoice, customerPhone, settings, { money: formatCurrency, date: formatDate })}>
                 <MessageCircle className="w-4 h-4 mr-1" /> Share on WhatsApp
               </Button>
               <Button variant="outline" size="sm" onClick={() => void downloadQuotationExcel(invoice, { name: settings.companyName, phone: settings.companyPhone }, { date: formatDate })}>

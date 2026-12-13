@@ -103,7 +103,7 @@ const nextDocNumber = (prefix: string, numbers: (string | undefined)[]) => {
 };
 
 export default function Invoices() {
-  const { formatCurrency, formatDate } = useSettings();
+  const { formatCurrency, formatDate, settings } = useSettings();
   const { log } = useActivityLog();
   const { moveToTrash } = useTrash();
   const { data: invoices, upsert: upsertInvoice, remove: removeInvoice, setData: setInvoices } = useInvoicesCloud();
@@ -132,7 +132,8 @@ export default function Invoices() {
     return Array.from(byKey.values());
   }, [inventory]);
   const { data: quotations, upsert: upsertQuotation, remove: removeQuotation, setData: setQuotations } = useQuotationsCloud();
-  const { data: quotationSamples, upsert: upsertSample, remove: removeSample } = useQuotationSamplesCloud();
+  const { data: quotationSamples, loading: samplesLoading, error: samplesError, upsert: upsertSample, remove: removeSample } = useQuotationSamplesCloud();
+  const [loadedSampleId, setLoadedSampleId] = useState<string | undefined>();
   const [sampleSeedData, setSampleSeedData] = useState<Record<string, unknown> | null>(null);
   const [samplesOpen, setSamplesOpen] = useState(false);
   const [sampleSource, setSampleSource] = useState<Quotation | null>(null);
@@ -284,7 +285,7 @@ export default function Invoices() {
     }
   }, [view]);
 
-  const goList = () => { setView("list"); setEditInvoice(null); setEditOrder(null); setEditReceipt(null); setEditQuotation(null); setPreviewInvoice(null); setPreviewSO(null); setReceivePaymentInvoice(null); setResumeDraft(null); setSampleSeedData(null); };
+  const goList = () => { setView("list"); setEditInvoice(null); setEditOrder(null); setEditReceipt(null); setEditQuotation(null); setPreviewInvoice(null); setPreviewSO(null); setReceivePaymentInvoice(null); setResumeDraft(null); setSampleSeedData(null); setLoadedSampleId(undefined); };
 
   // --- Resume an auto-saved draft (?draft=<kind>:<docId>) ---
   useEffect(() => {
@@ -788,13 +789,16 @@ export default function Invoices() {
     try {
       await upsertSample(sample);
       toast.success(`Sample "${sample.name}" saved`);
+      return true;
     } catch {
       toast.error("Could not save the sample. Please try again.");
+      return false;
     }
   };
   const handleUseSample = (sample: QuotationSample) => {
     setEditQuotation(null); setResumeDraft(null);
     setSampleSeedData(sampleSeed(sample));
+    setLoadedSampleId(sample.id);
     setSamplesOpen(false);
     setView("quotation-form");
   };
@@ -1004,7 +1008,7 @@ export default function Invoices() {
     return <ReceiptForm onSave={handleSaveReceipt} onSaveBulk={handleSaveBulkReceipts} onCancel={goList} customers={customers} invoices={invoices} receipts={receipts} editReceipt={null} nextNumber={nextDocNumber("RCP", receipts.map(r => r.number))} accounts={cloudAccounts as any} prefillInvoice={receivePaymentInvoice} />;
   }
   if (view === "quotation-form") {
-    return <InvoiceForm onSave={(inv) => handleSaveQuotation(inv as unknown as Quotation)} onCancel={goList} customers={customers} inventory={mainInventory} editInvoice={editQuotation as unknown as Invoice | null} onAddCustomer={handleAddCustomer} nextNumber={editQuotation ? editQuotation.number : nextDocNumber("QTN", quotations.map(q => q.number))} accounts={cloudAccounts as any} draftKind="quotation" initialDraft={sampleSeedData ?? draftDataFor("quotation")} samples={quotationSamples} onSaveSample={handleSaveSample} />;
+    return <InvoiceForm onSave={(inv) => handleSaveQuotation(inv as unknown as Quotation)} onCancel={goList} customers={customers} inventory={mainInventory} editInvoice={editQuotation as unknown as Invoice | null} onAddCustomer={handleAddCustomer} nextNumber={editQuotation ? editQuotation.number : nextDocNumber("QTN", quotations.map(q => q.number))} accounts={cloudAccounts as any} draftKind="quotation" initialDraft={sampleSeedData ?? draftDataFor("quotation")} samples={quotationSamples} initialSampleId={loadedSampleId} onSaveSample={handleSaveSample} />;
   }
   if (view === "form") {
     if (activeTab === "sales-orders" || editOrder) {
@@ -1155,6 +1159,40 @@ export default function Invoices() {
   return (
     <div>
       {hiddenInputs}
+      <Dialog open={samplesOpen} onOpenChange={setSamplesOpen}>
+        <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader><DialogTitle>Sample Quotations</DialogTitle><DialogDescription>Saved items and prices for your next quotation.</DialogDescription></DialogHeader>
+          <div className="space-y-2">
+            {samplesLoading && <p className="py-4 text-center text-muted-foreground">Loading samples…</p>}
+            {samplesError && <p className="py-4 text-center text-destructive">Could not load sample quotations. Please try again later.</p>}
+            {quotationSamples.map((sample) => (
+              <div key={sample.id} className="flex flex-wrap items-center justify-between gap-3 border-b py-3">
+                <div className="min-w-0 flex-1"><h3 className="font-semibold break-words">{sample.name}</h3>
+                  <p className="text-sm text-muted-foreground">{sample.items.length} items · {formatCurrency(quotationTotals(sample).total)}</p>
+                  <p className="text-xs text-muted-foreground break-words">{sample.items.map(i => i.bundleTitle || i.description).join(", ")}</p>
+                </div>
+                <div className="flex items-center gap-1">
+                  <Button size="sm" onClick={() => handleUseSample(sample)}>Use sample</Button>
+                  <ConfirmDeleteDialog title="Delete sample quotation?" description={`Delete ${sample.name}? Existing quotations will not change.`} onConfirm={() => handleDeleteSample(sample)} />
+                </div>
+              </div>
+            ))}
+            {!samplesLoading && !samplesError && !quotationSamples.length && <p className="py-6 text-center text-muted-foreground">No sample quotations yet.</p>}
+          </div>
+          <DialogFooter><Button onClick={() => { setSamplesOpen(false); setEditQuotation(null); setSampleSeedData(null); setView("quotation-form"); }}><Plus className="w-4 h-4 mr-1" /> New quotation</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={!!sampleSource} onOpenChange={(open) => { if (!open) setSampleSource(null); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader><DialogTitle>Save as sample quotation</DialogTitle><DialogDescription>Keep the items and rates for future customers.</DialogDescription></DialogHeader>
+          <Input aria-label="Sample name" placeholder="e.g. 5kW Hybrid System" value={sampleNameInput} onChange={e => setSampleNameInput(e.target.value)} />
+          <DialogFooter><Button disabled={!sampleNameInput.trim()} onClick={async () => {
+            if (!sampleSource) return;
+            const saved = await handleSaveSample(sampleFromQuotation(sampleNameInput, sampleSource));
+            if (saved) setSampleSource(null);
+          }}>Save sample</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
       <Tabs value={activeTab} onValueChange={(v) => { setActiveTab(v); goList(); }}>
         <div
           ref={stickyHeaderRef}
@@ -1300,9 +1338,9 @@ export default function Invoices() {
                               <ArrowRight className="w-4 h-4 text-success" />
                             </button>
                           )}
-                          <button className="p-1.5 rounded hover:bg-green-50 transition-colors" title="Share on WhatsApp" aria-label={`Share ${q.number} on WhatsApp`} onClick={() => shareQuotationOnWhatsApp(q, quotationPhone(q), settings, { money: formatCurrency, date: formatDate })}><MessageCircle className="w-4 h-4 text-green-600" /></button>
-                          <button className="p-1.5 rounded hover:bg-muted transition-colors" title="Export to Excel" aria-label={`Export ${q.number} to Excel`} onClick={() => void downloadQuotationExcel(q, { name: settings.companyName, phone: settings.companyPhone }, { date: formatDate })}><FileSpreadsheet className="w-4 h-4 text-muted-foreground" /></button>
-                          <button className="p-1.5 rounded hover:bg-muted transition-colors" title="Save as sample" aria-label={`Save ${q.number} as sample`} onClick={() => { setSampleSource(q); setSampleNameInput(q.projectName || ""); }}><BookmarkPlus className="w-4 h-4 text-muted-foreground" /></button>
+                          <Button variant="ghost" size="icon" className="h-8 w-8" title="Share on WhatsApp" aria-label={`Share ${q.number} on WhatsApp`} onClick={() => shareQuotationOnWhatsApp(q, quotationPhone(q), settings, { money: formatCurrency, date: formatDate })}><MessageCircle className="w-4 h-4 text-success" /></Button>
+                          <Button variant="ghost" size="icon" className="h-8 w-8" title="Export to Excel" aria-label={`Export ${q.number} to Excel`} onClick={() => void downloadQuotationExcel(q, { name: settings.companyName, phone: settings.companyPhone }, { date: formatDate })}><FileSpreadsheet className="w-4 h-4 text-muted-foreground" /></Button>
+                          <Button variant="ghost" size="icon" className="h-8 w-8" title="Save as sample" aria-label={`Save ${q.number} as sample`} onClick={() => { setSampleSource(q); setSampleNameInput(q.projectName || ""); }}><BookmarkPlus className="w-4 h-4 text-muted-foreground" /></Button>
                           <button className="p-1.5 rounded hover:bg-muted transition-colors" title="Edit" onClick={() => { setEditQuotation(q); setView("quotation-form"); }}><Edit className="w-4 h-4 text-muted-foreground" /></button>
                           <ConfirmDeleteDialog onConfirm={() => handleDeleteQuotation(q.id)} title="Delete Quotation?" description={`Delete quotation ${q.number}?`} />
                         </div>

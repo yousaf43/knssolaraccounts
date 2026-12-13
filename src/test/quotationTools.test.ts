@@ -51,7 +51,9 @@ describe("quotation tools", () => {
     expect(rows.find((r) => r.cells[3] === "Total")?.cells[4]).toBe(340000);
     const bytes = await xlsxZip(rows, [14, 60, 10, 16, 18]).generateAsync({ type: "uint8array" });
     const zip = await JSZip.loadAsync(bytes);
-    const sheet = await zip.file("xl/worksheets/sheet1.xml")!.async("string");
+    const sheetFile = zip.file("xl/worksheets/sheet1.xml");
+    if (!sheetFile) throw new Error("Missing sheet");
+    const sheet = await sheetFile.async("string");
     expect(sheet).toContain("<v>340000</v>");
     expect(sheet).toContain("Solar Panel 585W");
     expect(zip.file("xl/workbook.xml")).toBeTruthy();

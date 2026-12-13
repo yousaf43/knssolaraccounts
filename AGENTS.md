@@ -25,3 +25,6 @@
 - Google Sheet sync is automatic, company-bound and server-side; only 037 balance and aggregated 085 product/date revenue leave accounting, with sheet filters preserved. Why: keep customer details private and avoid quota polling.
 - Datasheets belong to inventory items and print once per product in proposals. Why: each model has its own sheet.
 - Proposal items may hold own datasheets (upload/datasheet-fetch). Why: not all in Inventory.
+
+- Quotation samples are separate company-scoped records; loading copies only commercial fields, never customer, document number or dates. Why: reusable templates must not leak a previous customer or enter sales totals.
+- Quotation WhatsApp and Excel exports share quotationTools totals and saved items; Excel is a real OOXML workbook with text cells, not executable formulas. Why: consistent pricing and safe spreadsheet imports.

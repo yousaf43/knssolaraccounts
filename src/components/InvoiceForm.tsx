@@ -50,7 +50,8 @@ type Props = {
   /** Saved sample quotations the user can start from (quotation form only). */
   samples?: QuotationSample[];
   /** Saves the current items and pricing as a reusable sample. */
-  onSaveSample?: (sample: QuotationSample) => Promise<void> | void;
+  onSaveSample?: (sample: QuotationSample) => Promise<boolean> | boolean;
+  initialSampleId?: string;
 };
 
 
@@ -72,7 +73,7 @@ type InvoiceDraftData = {
   advanceRef: string;
 };
 
-export function InvoiceForm({ customers, inventory = [], onSave, onCancel, editInvoice, nextNumber, onAddCustomer, accounts: propAccounts, receipts = [], initialLedger = null, draftKind = "invoice", initialDraft = null, samples, onSaveSample }: Props) {
+export function InvoiceForm({ customers, inventory = [], onSave, onCancel, editInvoice, nextNumber, onAddCustomer, accounts: propAccounts, receipts = [], initialLedger = null, draftKind = "invoice", initialDraft = null, samples, onSaveSample, initialSampleId }: Props) {
   const { formatCurrency, formatDate } = useSettings();
   const accounts = propAccounts || [];
   const draft = (initialDraft || undefined) as Partial<InvoiceDraftData> | undefined;
@@ -88,7 +89,7 @@ export function InvoiceForm({ customers, inventory = [], onSave, onCancel, editI
   });
   const [date, setDate] = useState(draft?.date ?? editInvoice?.date ?? new Date().toISOString().split("T")[0]);
   const [dueDate, setDueDate] = useState(draft?.dueDate ?? editInvoice?.dueDate ?? "");
-  const [status, setStatus] = useState<Invoice["status"]>(draft?.status ?? editInvoice?.status ?? "pending");
+  const [status, setStatus] = useState<Invoice["status"]>(draft?.status ?? editInvoice?.status ?? (draftKind === "quotation" ? "draft" : "pending"));
   const [tax, setTax] = useState(draft?.tax ?? editInvoice?.tax ?? 0);
   const [discount, setDiscount] = useState(draft?.discount ?? editInvoice?.discount ?? 0);
   const [notes, setNotes] = useState(draft?.notes ?? editInvoice?.notes ?? "");
@@ -97,20 +98,23 @@ export function InvoiceForm({ customers, inventory = [], onSave, onCancel, editI
   );
   const isQuotation = draftKind === "quotation";
   const docWord = isQuotation ? "Quotation" : "Invoice";
+  const [activeSampleId, setActiveSampleId] = useState(initialSampleId);
+  const activeSample = samples?.find(x => x.id === activeSampleId);
   const [sampleName, setSampleName] = useState("");
   const [sampleOpen, setSampleOpen] = useState(false);
   const loadSample = (id: string) => {
     const sample = samples?.find((x) => x.id === id);
     if (!sample) return;
     const seed = sampleSeed(sample);
+    setActiveSampleId(sample.id);
     setItems(seed.items.length ? seed.items : [{ description: "", qty: 1, rate: 0, amount: 0 }]);
     setNotes(seed.notes); setTax(seed.tax); setDiscount(seed.discount);
     if (seed.projectName) setProjectName(seed.projectName);
   };
   const saveAsSample = async () => {
     if (!sampleName.trim() || !onSaveSample) return;
-    await onSaveSample(sampleFromQuotation(sampleName, { projectName, items, notes, tax, discount }));
-    setSampleName(""); setSampleOpen(false);
+    const saved = await onSaveSample(sampleFromQuotation(sampleName, { projectName, items, notes, tax, discount }));
+    if (saved) { setSampleName(""); setSampleOpen(false); }
   };
   const [showQuickAdd, setShowQuickAdd] = useState(false);
   const [quickName, setQuickName] = useState("");
@@ -428,6 +432,11 @@ export function InvoiceForm({ customers, inventory = [], onSave, onCancel, editI
               </SelectContent>
             </Select>
           </div>
+          {onSaveSample && activeSample && (
+            <Button type="button" variant="outline" onClick={() => void onSaveSample(sampleFromQuotation(activeSample.name, { projectName, items, notes, tax, discount }, activeSample.id))}>
+              <BookmarkPlus className="w-4 h-4 mr-1" /> Update sample
+            </Button>
+          )}
           {onSaveSample && (
             <Popover open={sampleOpen} onOpenChange={setSampleOpen}>
               <PopoverTrigger asChild>
@@ -514,11 +523,11 @@ export function InvoiceForm({ customers, inventory = [], onSave, onCancel, editI
           )}
         </div>
         <div>
-          <Label>Invoice Date *</Label>
+          <Label>{docWord} Date *</Label>
           <DateInput value={date} onChange={(v) => setDate(v)} className="mt-1" required />
         </div>
         <div>
-          <Label>Due Date *</Label>
+          <Label>{isQuotation ? "Valid Until" : "Due Date"} *</Label>
           <DateInput value={dueDate} onChange={(v) => setDueDate(v)} className="mt-1" required />
         </div>
         <div>
@@ -528,10 +537,17 @@ export function InvoiceForm({ customers, inventory = [], onSave, onCancel, editI
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="pending">Pending</SelectItem>
-              <SelectItem value="approved">Approved</SelectItem>
-              <SelectItem value="paid">Paid</SelectItem>
-              <SelectItem value="overdue">Overdue</SelectItem>
+              {isQuotation ? <>
+                <SelectItem value="draft">Draft</SelectItem>
+                <SelectItem value="sent">Sent</SelectItem>
+                <SelectItem value="accepted">Accepted</SelectItem>
+                <SelectItem value="rejected">Rejected</SelectItem>
+              </> : <>
+                <SelectItem value="pending">Pending</SelectItem>
+                <SelectItem value="approved">Approved</SelectItem>
+                <SelectItem value="paid">Paid</SelectItem>
+                <SelectItem value="overdue">Overdue</SelectItem>
+              </>}
             </SelectContent>
           </Select>
         </div>
@@ -771,7 +787,7 @@ export function InvoiceForm({ customers, inventory = [], onSave, onCancel, editI
 
       <div className="flex gap-3 justify-end">
         <Button type="button" variant="outline" onClick={handleCancel}>Cancel</Button>
-        <Button type="submit">{editInvoice ? "Update Invoice" : "Create Invoice"}</Button>
+        <Button type="submit">{editInvoice ? `Update ${docWord}` : `Create ${docWord}`}</Button>
       </div>
     </form>
   );
