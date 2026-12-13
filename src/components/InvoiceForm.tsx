@@ -16,7 +16,7 @@ import { HighlightText } from "@/components/HighlightText";
 import { BundleItemsRow } from "@/components/BundleItemsRow";
 import { useSettings } from "@/contexts/SettingsContext";
 import type { Account } from "@/data/defaultAccounts";
-import type { Invoice, InvoiceItem, Customer, InventoryItem, Receipt } from "@/data/mockData";
+import type { Invoice, InvoiceItem, Customer, InventoryItem, Receipt, Quotation } from "@/data/mockData";
 import { getInvoicePaymentSummary } from "@/utils/invoicePayments";
 import { getAdhocBundleValue } from "@/lib/adhocBundle";
 import { useFormDraft } from "@/hooks/useFormDraft";
@@ -63,7 +63,7 @@ type InvoiceDraftData = {
   selectedCustomerId: string;
   date: string;
   dueDate: string;
-  status: Invoice["status"];
+  status: Invoice["status"] | Quotation["status"];
   tax: number;
   discount: number;
   notes: string;
@@ -89,7 +89,7 @@ export function InvoiceForm({ customers, inventory = [], onSave, onCancel, editI
   });
   const [date, setDate] = useState(draft?.date ?? editInvoice?.date ?? new Date().toISOString().split("T")[0]);
   const [dueDate, setDueDate] = useState(draft?.dueDate ?? editInvoice?.dueDate ?? "");
-  const [status, setStatus] = useState<Invoice["status"]>(draft?.status ?? editInvoice?.status ?? (draftKind === "quotation" ? "draft" : "pending"));
+  const [status, setStatus] = useState<Invoice["status"] | Quotation["status"]>(draft?.status ?? editInvoice?.status ?? (draftKind === "quotation" ? "draft" : "pending"));
   const [tax, setTax] = useState(draft?.tax ?? editInvoice?.tax ?? 0);
   const [discount, setDiscount] = useState(draft?.discount ?? editInvoice?.discount ?? 0);
   const [notes, setNotes] = useState(draft?.notes ?? editInvoice?.notes ?? "");
@@ -384,7 +384,7 @@ export function InvoiceForm({ customers, inventory = [], onSave, onCancel, editI
       date,
       dueDate,
       amount: total,
-      status,
+      status: status as Invoice["status"],
       items: validItems,
       notes: notes.trim(),
       tax,
@@ -532,7 +532,7 @@ export function InvoiceForm({ customers, inventory = [], onSave, onCancel, editI
         </div>
         <div>
           <Label>Status</Label>
-          <Select value={status} onValueChange={(v) => setStatus(v as Invoice["status"])}>
+          <Select value={status} onValueChange={(v) => setStatus(v as Invoice["status"] | Quotation["status"])}>
             <SelectTrigger className="mt-1">
               <SelectValue />
             </SelectTrigger>
