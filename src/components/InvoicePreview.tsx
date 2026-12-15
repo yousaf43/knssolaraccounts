@@ -79,7 +79,7 @@ export function InvoicePreview({ invoice, onClose, receipts = [], customerOutsta
 
   const termsList = (settings.invoiceTerms ?? "").split("\n").map((t) => t.trim()).filter(Boolean);
 
-  const handlePrint = () => {
+  const handlePrint = async () => {
     const content = printRef.current;
     if (!content) return;
     const thermal = printWidth !== "a4";
@@ -87,8 +87,24 @@ export function InvoicePreview({ invoice, onClose, receipts = [], customerOutsta
     const printCss = thermal ? `@page { size: ${width} auto; margin: 0; } body { width: ${width}; padding: 3mm; font-size: 10px; } .header { display: block; text-align: center; margin-bottom: 10px; padding-bottom: 8px; } .header > div:first-child { margin-bottom: 6px; } .company-right h2 { font-size: 14px; } .company-right p { font-size: 9px; } .logo { max-height: 42px; max-width: 100%; } .invoice-title { font-size: 16px; margin: 10px 0; } .customer-info { display: block; margin-bottom: 10px; } .customer-info .right { text-align: left; margin-top: 6px; } .customer-info .right div { justify-content: space-between; gap: 4px; } table { margin: 8px 0; } th, td { padding: 4px 3px; font-size: 9px; } .totals-section { display: block; } .notes-box { padding-right: 0; margin-bottom: 8px; } .totals-box { width: 100%; } .terms-section { margin-top: 12px; padding-top: 8px; } .terms-section ol { font-size: 8px; } .footer-bar { height: 5px; margin-top: 10px; }` : "@page { size: A4 portrait; margin: 12mm; }";
     const win = window.open("", "_blank");
     if (!win) return;
+    const printable = content.cloneNode(true) as HTMLDivElement;
+    const sourceImages = Array.from(content.querySelectorAll("img"));
+    printable.querySelectorAll("img").forEach((image, index) => {
+      const source = sourceImages[index];
+      image.src = source.src;
+      if (!source.complete || !source.naturalWidth) return;
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = source.naturalWidth;
+        canvas.height = source.naturalHeight;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+        ctx.drawImage(source, 0, 0);
+        image.src = canvas.toDataURL("image/png");
+      } catch { /* Private cross-origin logos retain their signed URL. */ }
+    });
     win.document.write(`
-      <html><head><title>${docLabel} ${invoice.number}</title>
+      <html><head><base href="${window.location.origin}/"><title>${docLabel} ${invoice.number}</title>
       <style>
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body { font-family: Arial, sans-serif; padding: 30px; color: #111; font-size: 13px; }
@@ -125,16 +141,19 @@ export function InvoicePreview({ invoice, onClose, receipts = [], customerOutsta
         .terms-section ol { font-size: 9px; color: #666; padding-left: 16px; line-height: 1.6; }
         .terms-section li { margin-bottom: 2px; }
         .footer-bar { background: #1e3a8a; height: 12px; margin-top: 24px; border-radius: 2px; }
+        .quotation-header .company-right { flex: 0 1 75%; text-align: right; }
+        .quotation-header .company-right h2, .quotation-header .company-right p { text-align: right; }
         .logo { max-height: 60px; max-width: 120px; object-fit: contain; }
         img { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; color-adjust: exact !important; }
         th { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
         .footer-bar { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
         ${printCss}
       </style></head><body>
-      ${content.innerHTML}
+      ${printable.innerHTML}
       </body></html>
     `);
     win.document.close();
+    await Promise.all(Array.from(win.document.images).map((image) => image.decode().catch(() => {})));
     win.print();
   };
 
@@ -170,11 +189,11 @@ export function InvoicePreview({ invoice, onClose, receipts = [], customerOutsta
       {/* Invoice Preview Card */}
       <div ref={printRef} className="bg-white text-gray-900 border rounded-lg p-8 max-w-3xl mx-auto shadow-sm">
         {/* Header */}
-        <div className="header flex justify-between items-start mb-6 pb-4 border-b-2 border-blue-900">
+        <div className={`header ${isQuotation ? "quotation-header" : ""} flex justify-between items-start gap-4 mb-6 pb-4 border-b-2 border-blue-900`}>
           <div>
             <img src={settings.logoUrl || ksLogo} alt={`${settings.companyName || "Company"} logo`} className="logo h-14 max-w-[120px] object-contain" />
           </div>
-          <div className="company-right flex-1 text-center">
+          <div className={`company-right ${isQuotation ? "max-w-[75%] text-right" : "flex-1 text-center"}`}>
             <h2 className="text-xl font-bold text-blue-900">{settings.companyName || "K & S Solar Energy Pvt. Ltd"}</h2>
             <p className="text-xs text-gray-500 mt-1">{settings.companyAddress}</p>
             {settings.companyPhone && <p className="text-xs text-gray-500"><strong>Phone :</strong> {settings.companyPhone}</p>}
@@ -192,6 +211,8 @@ export function InvoicePreview({ invoice, onClose, receipts = [], customerOutsta
             {customerPhone && <p className="text-xs text-gray-500"><strong>Phone:</strong> {customerPhone}</p>}
             {customerAddress && <p className="text-xs text-gray-500">{customerAddress}</p>}
             {invoice.projectName && <p className="text-xs text-gray-500">Project: {invoice.projectName}</p>}
+            {isQuotation && Number(invoice.systemCapacityKw) > 0 && <p className="text-xs text-gray-500"><strong>System Capacity:</strong> {invoice.systemCapacityKw} kW</p>}
+            {isQuotation && invoice.salesExecutivePhone && <p className="text-xs text-gray-500"><strong>Sales Executive Contact:</strong> {invoice.salesExecutivePhone}</p>}
           </div>
           <div className="right text-right text-sm space-y-0.5">
             <div className="flex justify-end gap-4"><span className="text-gray-500">Date</span><span className="font-medium">{formatDate(invoice.date)}</span></div>

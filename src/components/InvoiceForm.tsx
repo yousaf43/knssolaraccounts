@@ -21,7 +21,7 @@ import { getInvoicePaymentSummary } from "@/utils/invoicePayments";
 import { getAdhocBundleValue } from "@/lib/adhocBundle";
 import { useFormDraft } from "@/hooks/useFormDraft";
 import type { DraftKind } from "@/lib/drafts";
-import { sampleFromQuotation, sampleSeed, type QuotationSample } from "@/lib/quotationTools";
+import { quotationCapacity, sampleFromQuotation, sampleSeed, type QuotationSample } from "@/lib/quotationTools";
 
 export type InvoiceLedgerOption = { account: string; amount: number };
 
@@ -59,6 +59,8 @@ type InvoiceDraftData = {
   customNumber: string;
   documentNumber: string;
   projectName: string;
+  systemCapacityKw: string;
+  salesExecutivePhone: string;
   customer: string;
   selectedCustomerId: string;
   date: string;
@@ -80,6 +82,8 @@ export function InvoiceForm({ customers, inventory = [], onSave, onCancel, editI
   const [customNumber, setCustomNumber] = useState(draft?.customNumber ?? editInvoice?.number ?? "");
   const [documentNumber, setDocumentNumber] = useState(draft?.documentNumber ?? editInvoice?.documentNumber ?? "");
   const [projectName, setProjectName] = useState(draft?.projectName ?? editInvoice?.projectName ?? "");
+  const [systemCapacityKw, setSystemCapacityKw] = useState(String(draft?.systemCapacityKw ?? editInvoice?.systemCapacityKw ?? ""));
+  const [salesExecutivePhone, setSalesExecutivePhone] = useState(draft?.salesExecutivePhone ?? editInvoice?.salesExecutivePhone ?? "");
   const [customer, setCustomer] = useState(draft?.customer ?? editInvoice?.customer ?? "");
   const [customerSearch, setCustomerSearch] = useState("");
   const [selectedCustomerId, setSelectedCustomerId] = useState<string>(() => {
@@ -109,11 +113,12 @@ export function InvoiceForm({ customers, inventory = [], onSave, onCancel, editI
     setActiveSampleId(sample.id);
     setItems(seed.items.length ? seed.items : [{ description: "", qty: 1, rate: 0, amount: 0 }]);
     setNotes(seed.notes); setTax(seed.tax); setDiscount(seed.discount);
-    if (seed.projectName) setProjectName(seed.projectName);
+    setProjectName(seed.projectName);
+    setSystemCapacityKw(String(seed.systemCapacityKw ?? ""));
   };
   const saveAsSample = async () => {
     if (!sampleName.trim() || !onSaveSample) return;
-    const saved = await onSaveSample(sampleFromQuotation(sampleName, { projectName, items, notes, tax, discount }));
+    const saved = await onSaveSample(sampleFromQuotation(sampleName, { projectName, systemCapacityKw: quotationCapacity(systemCapacityKw), items, notes, tax, discount }));
     if (saved) { setSampleName(""); setSampleOpen(false); }
   };
   const [showQuickAdd, setShowQuickAdd] = useState(false);
@@ -343,13 +348,14 @@ export function InvoiceForm({ customers, inventory = [], onSave, onCancel, editI
 
   // ---- Auto-save draft (crash / accidental close protection) ----
   const draftData: InvoiceDraftData = {
-    customNumber, documentNumber, projectName, customer, selectedCustomerId,
+    customNumber, documentNumber, projectName, systemCapacityKw, salesExecutivePhone, customer, selectedCustomerId,
     date, dueDate, status, tax, discount, notes, items,
     advanceAmount, advanceMethod, advanceRef,
   };
   const hasContent =
     !!customer.trim() ||
     !!projectName.trim() ||
+    (isQuotation && (!!systemCapacityKw || !!salesExecutivePhone.trim())) ||
     !!notes.trim() ||
     items.some((i) => (i.description || "").trim() || Number(i.rate) > 0);
   const draftLabel = customNumber.trim() || editInvoice?.number || nextNumber;
@@ -380,6 +386,7 @@ export function InvoiceForm({ customers, inventory = [], onSave, onCancel, editI
       number: customNumber.trim() || nextNumber,
       documentNumber: documentNumber.trim() || undefined,
       projectName: projectName.trim() || undefined,
+      ...(isQuotation ? { systemCapacityKw: quotationCapacity(systemCapacityKw), salesExecutivePhone: salesExecutivePhone.trim() } : {}),
       customer: customer.trim(),
       date,
       dueDate,
@@ -433,7 +440,7 @@ export function InvoiceForm({ customers, inventory = [], onSave, onCancel, editI
             </Select>
           </div>
           {onSaveSample && activeSample && (
-            <Button type="button" variant="outline" onClick={() => void onSaveSample(sampleFromQuotation(activeSample.name, { projectName, items, notes, tax, discount }, activeSample.id))}>
+            <Button type="button" variant="outline" onClick={() => void onSaveSample(sampleFromQuotation(activeSample.name, { projectName, systemCapacityKw: quotationCapacity(systemCapacityKw), items, notes, tax, discount }, activeSample.id))}>
               <BookmarkPlus className="w-4 h-4 mr-1" /> Update sample
             </Button>
           )}
@@ -468,6 +475,18 @@ export function InvoiceForm({ customers, inventory = [], onSave, onCancel, editI
           <Label>Project Name</Label>
           <Input value={projectName} onChange={(e) => setProjectName(e.target.value)} placeholder="e.g. Solar Panel Installation - Phase 1" className="mt-1" />
         </div>
+        {isQuotation && (
+          <>
+            <div>
+              <Label htmlFor="quotation-capacity">System Capacity (kW)</Label>
+              <Input id="quotation-capacity" type="number" min="0.001" step="any" value={systemCapacityKw} onChange={(e) => setSystemCapacityKw(e.target.value)} placeholder="e.g. 10" className="mt-1" />
+            </div>
+            <div>
+              <Label htmlFor="quotation-executive-phone">Sales Executive Contact</Label>
+              <Input id="quotation-executive-phone" type="tel" value={salesExecutivePhone} onChange={(e) => setSalesExecutivePhone(e.target.value)} placeholder="Executive phone number" maxLength={50} className="mt-1" />
+            </div>
+          </>
+        )}
         <div className="md:col-span-2">
           <Label>Customer *</Label>
           <div className="flex gap-2 mt-1">

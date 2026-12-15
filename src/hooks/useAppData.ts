@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect, useCallback } from "react";
-import type { QuotationSample } from "@/lib/quotationTools";
+import { quotationCapacity, type QuotationSample } from "@/lib/quotationTools";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import type {
@@ -110,19 +110,22 @@ const salesOrderToDb = (s: SalesOrder, userId: string) => ({
 });
 
 // Quotation
-const quotationFromDb = (r: Record<string, unknown>): Quotation => ({
+export const quotationFromDb = (r: Record<string, unknown>): Quotation => ({
   id: r.id as string, number: (r.number as string) || "",
   documentNumber: (r.document_number as string) || undefined,
   projectName: (r.project_name as string) || undefined,
+  systemCapacityKw: quotationCapacity(r.system_capacity_kw),
+  salesExecutivePhone: (r.sales_executive_phone as string) || "",
   customer: (r.customer as string) || "", date: (r.date as string) || "",
   dueDate: (r.due_date as string) || "", amount: Number(r.amount) || 0,
   status: (r.status as Quotation["status"]) || "draft",
   items: (r.items as Quotation["items"]) || [],
   notes: (r.notes as string) || "", tax: Number(r.tax) || 0, discount: Number(r.discount) || 0,
 });
-const quotationToDb = (q: Quotation, userId: string) => ({
+export const quotationToDb = (q: Quotation, userId: string) => ({
   id: q.id, user_id: userId, number: q.number, document_number: q.documentNumber || "",
   project_name: q.projectName || "", customer: q.customer, date: q.date, due_date: q.dueDate,
+  system_capacity_kw: quotationCapacity(q.systemCapacityKw) ?? null, sales_executive_phone: q.salesExecutivePhone || "",
   amount: q.amount, status: q.status, items: q.items || [], notes: q.notes || "",
   tax: q.tax || 0, discount: q.discount || 0,
 });
@@ -454,13 +457,15 @@ export const usePurchasePaymentsCloud = () => useTable("purchase_payments", purc
 export const useStockAdjustmentsCloud = () => useTable("stock_adjustments", stockAdjFromDb, stockAdjToDb, "created_at");
 export const useQuotationsCloud = () => useTable("quotations", quotationFromDb, quotationToDb);
 
-const quotationSampleFromDb = (r: Record<string, unknown>): QuotationSample => ({
+export const quotationSampleFromDb = (r: Record<string, unknown>): QuotationSample => ({
   id: r.id as string, name: (r.name as string) || "", projectName: (r.project_name as string) || "",
+  systemCapacityKw: quotationCapacity(r.system_capacity_kw),
   items: (r.items as QuotationSample["items"]) || [], notes: (r.notes as string) || "",
   tax: Number(r.tax) || 0, discount: Number(r.discount) || 0,
 });
-const quotationSampleToDb = (s: QuotationSample, userId: string) => ({
+export const quotationSampleToDb = (s: QuotationSample, userId: string) => ({
   id: s.id, user_id: userId, name: s.name, project_name: s.projectName, items: s.items,
+  system_capacity_kw: quotationCapacity(s.systemCapacityKw) ?? null,
   notes: s.notes, tax: s.tax, discount: s.discount,
 });
 export function useQuotationSamplesCloud() {

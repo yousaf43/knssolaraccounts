@@ -48,6 +48,8 @@ export type Invoice = {
   number: string;
   documentNumber?: string;
   projectName?: string;
+  systemCapacityKw?: number;
+  salesExecutivePhone?: string;
   customer: string;
   date: string;
   dueDate: string;
@@ -88,6 +90,8 @@ export type Quotation = {
   number: string;
   documentNumber?: string;
   projectName?: string;
+  systemCapacityKw?: number;
+  salesExecutivePhone?: string;
   customer: string;
   date: string;
   dueDate: string;

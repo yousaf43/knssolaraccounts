@@ -6,6 +6,7 @@ export type QuotationSample = {
   id: string;
   name: string;
   projectName: string;
+  systemCapacityKw?: number;
   items: InvoiceItem[];
   notes: string;
   tax: number;
@@ -18,13 +19,21 @@ export type QuotationDoc = {
   date: string;
   dueDate: string;
   projectName?: string;
+  systemCapacityKw?: number;
+  salesExecutivePhone?: string;
   items: InvoiceItem[];
   notes?: string;
   tax?: number;
   discount?: number;
 };
 
-type SampleSource = Pick<QuotationDoc, "projectName" | "items" | "notes" | "tax" | "discount">;
+/** Blank or invalid capacity is omitted rather than guessed from products. */
+export function quotationCapacity(value: unknown): number | undefined {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : undefined;
+}
+
+type SampleSource = Pick<QuotationDoc, "projectName" | "systemCapacityKw" | "items" | "notes" | "tax" | "discount">;
 
 /** A sample keeps the items and pricing only; customer, number and dates belong to each new quotation. */
 export function sampleFromQuotation(name: string, source: SampleSource, id: string = crypto.randomUUID()): QuotationSample {
@@ -32,6 +41,7 @@ export function sampleFromQuotation(name: string, source: SampleSource, id: stri
     id,
     name: name.trim(),
     projectName: source.projectName || "",
+    systemCapacityKw: quotationCapacity(source.systemCapacityKw),
     items: (source.items || []).filter((i) => (i.description || "").trim()).map((i) => ({ ...i })),
     notes: source.notes || "",
     tax: Number(source.tax) || 0,
@@ -43,6 +53,7 @@ export function sampleFromQuotation(name: string, source: SampleSource, id: stri
 export function sampleSeed(sample: QuotationSample) {
   return {
     projectName: sample.projectName,
+    systemCapacityKw: quotationCapacity(sample.systemCapacityKw),
     items: sample.items.map((i) => ({ ...i })),
     notes: sample.notes,
     tax: sample.tax,
@@ -78,6 +89,8 @@ export function quotationWhatsAppText(doc: QuotationDoc, company: Company, f: Fo
   lines.push(`Date: ${f.date(doc.date)}${doc.dueDate ? ` | Valid until: ${f.date(doc.dueDate)}` : ""}`);
   if (doc.customer) lines.push(`Customer: ${doc.customer}`);
   if (doc.projectName) lines.push(`Project: ${doc.projectName}`);
+  if (quotationCapacity(doc.systemCapacityKw)) lines.push(`System Capacity: ${doc.systemCapacityKw} kW`);
+  if (doc.salesExecutivePhone?.trim()) lines.push(`Sales Executive Contact: ${doc.salesExecutivePhone.trim()}`);
   lines.push("");
   doc.items.forEach((i, n) => {
     lines.push(`${n + 1}. ${i.bundleTitle || i.description}`);
@@ -112,6 +125,8 @@ export function quotationSheetRows(doc: QuotationDoc, company: Company, f: Pick<
     { cells: ["Customer", doc.customer] },
   ];
   if (doc.projectName) rows.push({ cells: ["Project", doc.projectName] });
+  if (quotationCapacity(doc.systemCapacityKw)) rows.push({ cells: ["System Capacity (kW)", doc.systemCapacityKw!] });
+  if (doc.salesExecutivePhone?.trim()) rows.push({ cells: ["Sales Executive Contact", doc.salesExecutivePhone.trim()] });
   rows.push({ cells: [] });
   rows.push({ cells: ["#", "Description", "Qty", "Rate", "Amount"], bold: true });
   doc.items.forEach((i, n) => rows.push({ cells: [n + 1, i.bundleTitle || i.description, Number(i.qty) || 0, Number(i.rate) || 0, Number(i.amount) || 0] }));

@@ -28,3 +28,5 @@
 
 - Quotation samples are separate company-scoped records; loading copies only commercial fields, never customer, document number or dates. Why: reusable templates must not leak a previous customer or enter sales totals.
 - Quotation WhatsApp and Excel exports share quotationTools totals and saved items; Excel is a real OOXML workbook with text cells, not executable formulas. Why: consistent pricing and safe spreadsheet imports.
+
+- Quotation capacity and executive contact use dedicated nullable/defaulted columns; only capacity is copied into reusable samples, never executive contact. Why: saved exports stay consistent without assigning an old salesperson to a new customer.

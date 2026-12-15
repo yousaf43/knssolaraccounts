@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import JSZip from "jszip";
-import { xlsxZip, quotationSheetRows, quotationTotals, quotationWhatsAppText, sampleFromQuotation, sampleSeed, whatsappLink, whatsappNumber } from "@/lib/quotationTools";
+import { quotationCapacity, xlsxZip, quotationSheetRows, quotationTotals, quotationWhatsAppText, sampleFromQuotation, sampleSeed, whatsappLink, whatsappNumber } from "@/lib/quotationTools";
 
 const doc = {
   number: "QTN-007", customer: "Ali Traders", date: "2026-12-12", dueDate: "2026-12-20", projectName: "5kW Hybrid",
@@ -13,6 +13,30 @@ const doc = {
 const f = { money: (n: number) => `Rs ${n}`, date: (d: string) => d.split("-").reverse().join("-") };
 
 describe("quotation tools", () => {
+  it("keeps fractional capacity in samples without carrying a previous executive", () => {
+    const source = { ...doc, systemCapacityKw: 6.5, salesExecutivePhone: "03001234567" };
+    const sample = sampleFromQuotation("6.5kW", source, "s2");
+    expect(sampleSeed(sample).systemCapacityKw).toBe(6.5);
+    expect(sampleSeed(sample)).not.toHaveProperty("salesExecutivePhone");
+  });
+  it("omits blank and invalid capacity rather than guessing", () => {
+    for (const value of [undefined, null, "", 0, -5, Infinity, "invalid"]) expect(quotationCapacity(value)).toBeUndefined();
+    expect(quotationCapacity("700")).toBe(700);
+  });
+  it("shares the entered capacity and executive contact on WhatsApp", () => {
+    const text = quotationWhatsAppText({ ...doc, systemCapacityKw: 10, salesExecutivePhone: "03001234567" }, {}, f);
+    expect(text).toContain("System Capacity: 10 kW");
+    expect(text).toContain("Sales Executive Contact: 03001234567");
+    expect(quotationWhatsAppText(doc, {}, f)).not.toContain("System Capacity:");
+  });
+  it("exports capacity as a number and executive phone as text", async () => {
+    const rows = quotationSheetRows({ ...doc, systemCapacityKw: 10, salesExecutivePhone: "03001234567" }, {}, f);
+    expect(rows.find(r => r.cells[0] === "System Capacity (kW)")?.cells[1]).toBe(10);
+    expect(rows.find(r => r.cells[0] === "Sales Executive Contact")?.cells[1]).toBe("03001234567");
+    const zip = await JSZip.loadAsync(await xlsxZip(rows, [26, 60, 10, 16, 18]).generateAsync({ type: "uint8array" }));
+    const xml = await zip.file("xl/worksheets/sheet1.xml")!.async("string");
+    expect(xml).toContain('<t xml:space="preserve">03001234567</t>');
+  });
   it("totals subtract the flat discount then add tax", () => {
     expect(quotationTotals(doc).total).toBe(340000);
     expect(quotationTotals({ ...doc, tax: 10 }).total).toBe(374000);
@@ -20,9 +44,9 @@ describe("quotation tools", () => {
 
   it("a sample keeps items and pricing but never the customer, number or dates", () => {
     const sample = sampleFromQuotation(" 5kW Hybrid ", doc, "s1");
-    expect(sample).toEqual({ id: "s1", name: "5kW Hybrid", projectName: "5kW Hybrid", items: doc.items, notes: doc.notes, tax: 0, discount: 10000 });
+    expect(sample).toEqual({ id: "s1", name: "5kW Hybrid", projectName: "5kW Hybrid", systemCapacityKw: undefined, items: doc.items, notes: doc.notes, tax: 0, discount: 10000 });
     const seed = sampleSeed(sample);
-    expect(Object.keys(seed).sort()).toEqual(["discount", "items", "notes", "projectName", "tax"]);
+    expect(Object.keys(seed).sort()).toEqual(["discount", "items", "notes", "projectName", "systemCapacityKw", "tax"]);
     seed.items[0].rate = 1;
     expect(sample.items[0].rate).toBe(20000);
   });
