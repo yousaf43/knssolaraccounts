@@ -30,3 +30,4 @@
 - Quotation WhatsApp and Excel exports share quotationTools totals and saved items; Excel is a real OOXML workbook with text cells, not executable formulas. Why: consistent pricing and safe spreadsheet imports.
 
 - Quotation capacity and executive contact use dedicated nullable/defaulted columns; only capacity is copied into reusable samples, never executive contact. Why: saved exports stay consistent without assigning an old salesperson to a new customer.
+- Daily attendance Sheet is rewritten by the zkteco-attendance function after each stored punch batch (columns A:G only, bound company only); failed punch saves return an error so the machine resends, and a day-old gap triggers an hourly log re-request. Why: event-driven sync without polling, and outages self-heal.

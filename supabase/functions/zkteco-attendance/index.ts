@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
+import { writeAttendanceSheet } from "./sheet.ts";
 
 // Local timezone offset used by the biometric device (Pakistan = UTC+5)
 const TZ_OFFSET = "+05:00";
@@ -144,10 +145,12 @@ async function ingest(device: Record<string, unknown>, punches: Punch[], source:
   }
   if (rows.length === 0) return { inserted: 0, days: 0 };
 
-  await admin.from("attendance_punches").upsert(rows, {
+  const { error: saveError } = await admin.from("attendance_punches").upsert(rows, {
     onConflict: "company_id,device_user_id,punch_time",
     ignoreDuplicates: true,
   });
+  // Never tell the machine "OK" for punches that were not stored; it resends after an error.
+  if (saveError) throw new Error(`Could not save punches: ${saveError.message}`);
 
   const days = await rebuildDays(device, employees as Employee[] | null, touched);
   return { inserted: rows.length, days };
@@ -191,6 +194,50 @@ async function remap(device: Record<string, unknown>) {
   return { matchedIds: matched, days };
 }
 
+/** Daily attendance goes to the Google Sheet only on the backend bound to that company. Never blocks the device. */
+async function syncAttendanceSheet(companyId: string | null) {
+  const gatewayKey = Deno.env.get("LOVABLE_API_KEY");
+  const connectionKey = Deno.env.get("GOOGLE_SHEETS_API_KEY");
+  const boundCompany = Deno.env.get("GOOGLE_SHEETS_COMPANY_ID");
+  if (!gatewayKey || !connectionKey || !boundCompany || companyId !== boundCompany) return;
+  try {
+    const records = [];
+    for (let offset = 0; ; offset += 1000) {
+      const { data, error } = await admin.from("attendance")
+        .select("id,employee_name,date,check_in,check_out,status")
+        .eq("company_id", companyId).order("id").range(offset, offset + 999);
+      if (error) throw new Error(error.message);
+      records.push(...(data || []));
+      if (!data || data.length < 1000) break;
+    }
+    await writeAttendanceSheet(records, gatewayKey, connectionKey);
+  } catch (e) {
+    console.error("attendance sheet sync failed", e);
+  }
+}
+const inBackground = (work: Promise<unknown>) => {
+  const runtime = (globalThis as any).EdgeRuntime;
+  if (runtime?.waitUntil) runtime.waitUntil(work);
+  return runtime?.waitUntil ? Promise.resolve() : work;
+};
+
+/**
+ * After an outage the machine believes its punches were delivered. When our newest punch is over a day old,
+ * ask it (at most hourly) to send its log again from that day; duplicates are ignored on save.
+ */
+const lastGapCheck = new Map<string, number>();
+async function resendCommand(device: Record<string, unknown>): Promise<string | null> {
+  const id = String(device.id);
+  if (!device.company_id || Date.now() - (lastGapCheck.get(id) || 0) < 3600_000) return null;
+  lastGapCheck.set(id, Date.now());
+  const { data } = await admin.from("attendance_punches").select("punch_time")
+    .eq("company_id", device.company_id).order("punch_time", { ascending: false }).limit(1).maybeSingle();
+  const newest = data?.punch_time ? new Date(data.punch_time as string).getTime() : 0;
+  if (Date.now() - newest < 24 * 3600_000) return null;
+  const day = (ms: number) => new Date(ms + 5 * 3600_000).toISOString().slice(0, 10);
+  const start = newest ? day(newest) : "2000-01-01";
+  return `C:${Math.floor(Date.now() / 1000)}:DATA QUERY ATTLOG StartTime=${start} 00:00:00\tEndTime=${day(Date.now() + 24 * 3600_000)} 00:00:00\n`;
+}
 
 /** Copy the day's punches + attendance rows to the user's own database (Hostinger site). Never blocks the device. */
 async function mirrorToExternal(companyId: string, serial: string, dates: string[]) {
@@ -260,7 +307,7 @@ Deno.serve(async (req) => {
           `GET OPTION FROM: ${serial ?? ""}\nStamp=0\nOpStamp=0\nErrorDelay=30\nDelay=10\nTransTimes=00:00;12:00\nTransInterval=1\nTransFlag=1111000000\nRealtime=1\nEncrypt=0\nServerVer=2.4.1\nTimeZone=5\n`,
         );
       }
-      if (path.includes("getrequest")) return txt("OK");
+      if (path.includes("getrequest")) return txt((await resendCommand(device)) || "OK");
       if (path.includes("devicecmd")) return txt("OK");
       if (path.includes("ping") || path.includes("registry")) return txt("OK");
 
@@ -284,6 +331,7 @@ Deno.serve(async (req) => {
         const res = await ingest(device, punches, "device");
         const dates = [...new Set(punches.map((p) => parsePunchTime(p.time)?.date).filter(Boolean) as string[])];
         await mirrorToExternal(device.company_id as string, serial ?? (device.serial as string), dates);
+        await inBackground(syncAttendanceSheet(device.company_id as string));
         return txt(`OK: ${res.inserted}`);
       }
       return txt("OK");
@@ -298,6 +346,7 @@ Deno.serve(async (req) => {
 
     if (body?.action === "remap") {
       const result = await remap(device);
+      await inBackground(syncAttendanceSheet(device.company_id as string | null));
       return json({ ok: true, ...result });
     }
 
@@ -308,6 +357,7 @@ Deno.serve(async (req) => {
 
     await admin.from("attendance_devices").update({ last_seen_at: new Date().toISOString() }).eq("id", device.id);
     const result = await ingest(device, punches, typeof body?.source === "string" ? body.source : "device");
+    await inBackground(syncAttendanceSheet(device.company_id as string | null));
     return json({ ok: true, ...result });
   } catch (e) {
     console.error("zkteco-attendance error", e);
