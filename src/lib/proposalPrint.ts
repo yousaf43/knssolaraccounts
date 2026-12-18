@@ -310,7 +310,7 @@ export function legacyProposalHtml(
     <div class="co"><b>${esc(company.name)}</b><span>${esc(company.address || PORTFOLIO.address)}</span><span>${esc(company.phone || PORTFOLIO.phone)} • ${esc(company.email || PORTFOLIO.email)}</span></div>
   </div>
   <h3 class="sec">COMPANY PROFILE — SINCE 2013</h3>
-  <p><b>K&S Solar Energy Pvt. Ltd.</b> — <i>Run by Sun</i> — has been at the forefront of Pakistan's solar revolution since 2013, providing innovative and reliable renewable energy solutions. We started by offering high-quality solar installations for homes and businesses and have grown into a complete solar company delivering On-Grid, Off-Grid and Hybrid systems, Net Metering, maintenance and professional panel cleaning.</p>
+  <p><b>K&S Solar Energy</b> — <i>Run by Sun</i> — has been at the forefront of Pakistan's solar revolution since 2013, providing innovative and reliable renewable energy solutions. We started by offering high-quality solar installations for homes and businesses and have grown into a complete solar company delivering On-Grid, Off-Grid and Hybrid systems, Net Metering, maintenance and professional panel cleaning.</p>
   <p>With more than a decade of excellence, we have successfully installed hundreds of solar projects — from small residential setups to large industrial plants such as the <b>1.2 MW Jamil Flour Mill</b>. Our commitment to quality, affordability and customer satisfaction has made us a trusted name in the solar industry.</p>
   <div class="grid4">
     <div class="stat"><b>2013</b><span>Serving Since</span></div>
@@ -761,7 +761,7 @@ ${(() => {
     <div>
       <h2>RAO KHAWAR MAHMOOD</h2>
       <div class="gold">CHIEF EXECUTIVE OFFICER (CEO)</div>
-      <div class="co">K&amp;S SOLAR ENERGY PVT. LTD.</div>
+      <div class="co">K&amp;S SOLAR ENERGY</div>
       <p>Providing leadership and strategic direction for a professional solar-energy company focused on quality products, reliable systems and long-term customer value.</p>
       <div class="gold">18 YEARS OF SOLAR ENERGY EXPERIENCE</div>
     </div>
@@ -786,7 +786,7 @@ ${(() => {
   </div>
   <div class="ft">
     <div class="o">ONE TEAM &nbsp;•&nbsp; ONE VISION &nbsp;•&nbsp; CLEANER ENERGY</div>
-    <p>K&amp;S Solar Energy Pvt. Ltd. &nbsp;|&nbsp; 4-Basement Ramzan Plaza, College Road, Bhakkar, Punjab, Pakistan</p>
+    <p>K&amp;S Solar Energy &nbsp;|&nbsp; 4-Basement Ramzan Plaza, College Road, Bhakkar, Punjab, Pakistan</p>
     <p class="c">+92-328-0454939 &nbsp;•&nbsp; info@knssolar.com.pk &nbsp;•&nbsp; knssolar.com.pk</p>
   </div>
 </div>
@@ -840,7 +840,7 @@ ${datasheets.map((d, n) => `<div class="page ds-page" style="display:flex;flex-d
     </div>
     <p class="sub">Visit us, call us or follow us online — our team is always ready to help you switch to clean, affordable solar energy.</p>
     <div class="cards">
-      <a class="card" href="https://www.google.com/maps/search/?api=1&amp;query=Ramzan+Plaza+College+Road+Bhakkar" target="_blank"><span class="pill"><i><svg width="14" height="14" viewBox="0 0 24 24" fill="#0F5BA8"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg></i>HEAD OFFICE</span><b>K&amp;S Solar Energy Pvt. Ltd.</b><span class="ln"><svg width="12" height="12" viewBox="0 0 24 24" fill="#0F5BA8"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>4-Basement, Ramzan Plaza, College Road, Bhakkar, Punjab, Pakistan</span></a>
+      <a class="card" href="https://www.google.com/maps/search/?api=1&amp;query=Ramzan+Plaza+College+Road+Bhakkar" target="_blank"><span class="pill"><i><svg width="14" height="14" viewBox="0 0 24 24" fill="#0F5BA8"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg></i>HEAD OFFICE</span><b>K&amp;S Solar Energy</b><span class="ln"><svg width="12" height="12" viewBox="0 0 24 24" fill="#0F5BA8"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>4-Basement, Ramzan Plaza, College Road, Bhakkar, Punjab, Pakistan</span></a>
       <a class="card" href="https://wa.me/923280454939" target="_blank"><span class="pill"><i><svg width="14" height="14" viewBox="0 0 24 24" fill="#25D366"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.6.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .1-1.3c0-.1-.2-.2-.5-.3z"/></svg></i>CALL / WHATSAPP</span><b>+92-328-0454939</b><span class="ln"><svg width="12" height="12" viewBox="0 0 24 24" fill="#0F5BA8"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 10.6l4.2 2.5-.8 1.3L11 13.5V7h2v5.6z"/></svg>Mon – Sat, 9:00 AM – 6:00 PM</span><span class="ln"><svg width="12" height="12" viewBox="0 0 24 24" fill="#0F5BA8"><path d="M4 3h16a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H8l-5 4V4a1 1 0 0 1 1-1z"/></svg>Quick response on WhatsApp</span></a>
       <a class="card" href="mailto:info@knssolar.com.pk"><span class="pill"><i><svg width="14" height="14" viewBox="0 0 24 24" fill="#0F5BA8"><path d="M3 5h18a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm9 7.4L4.2 7h15.6L12 12.4z"/></svg></i>EMAIL</span><b>info@knssolar.com.pk</b><span class="ln"><svg width="12" height="12" viewBox="0 0 24 24" fill="#0F5BA8"><path d="M2 21l21-9L2 3v7l15 2-15 2v7z"/></svg>Send us your electricity bill for a free savings estimate</span></a>
       <a class="card" href="https://www.knssolar.com.pk" target="_blank"><span class="pill"><i><svg width="14" height="14" viewBox="0 0 24 24" fill="#0F5BA8"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm7.9 9h-3a15.6 15.6 0 0 0-1.2-4.6A8 8 0 0 1 19.9 11zM12 4.1c.8 1 1.9 3.1 2.2 6.9H9.8c.3-3.8 1.4-5.9 2.2-6.9zM8.3 6.4A15.6 15.6 0 0 0 7.1 11h-3a8 8 0 0 1 4.2-4.6zM4.1 13h3c.1 1.9.5 3.4 1.2 4.6A8 8 0 0 1 4.1 13zM12 19.9c-.8-1-1.9-3.1-2.2-6.9h4.4c-.3 3.8-1.4 5.9-2.2 6.9zm3.7-2.3c.7-1.2 1.1-2.7 1.2-4.6h3a8 8 0 0 1-4.2 4.6z"/></svg></i>WEBSITE</span><b>www.knssolar.com.pk</b><span class="ln"><svg width="12" height="12" viewBox="0 0 24 24" fill="#0F5BA8"><path d="M10.6 13.4a1 1 0 0 0 1.4 1.4l4.2-4.2a3 3 0 0 0-4.2-4.2l-2.1 2.1 1.4 1.4 2.1-2.1a1 1 0 0 1 1.4 1.4l-4.2 4.2zm2.8-2.8a1 1 0 0 0-1.4-1.4l-4.2 4.2a3 3 0 0 0 4.2 4.2l2.1-2.1-1.4-1.4-2.1 2.1a1 1 0 0 1-1.4-1.4l4.2-4.2z"/></svg>Projects, products &amp; our latest solar installations</span></a>
@@ -859,7 +859,7 @@ ${datasheets.map((d, n) => `<div class="page ds-page" style="display:flex;flex-d
       <div><b>Find us in Bhakkar</b><span>Ramzan Plaza, College Road — near the main commercial market. Free site survey within Bhakkar city; out-of-city surveys on appointment.</span></div>
     </div>
   </div>
-  <div class="foot"><p>K&amp;S Solar Energy Pvt. Ltd. &nbsp;|&nbsp; SECP Registered &nbsp;|&nbsp; AEDB Certified &nbsp;|&nbsp; PEC Registered &nbsp;|&nbsp; Proposal ${esc(p.proposalNo)}</p></div>
+  <div class="foot"><p>K&amp;S Solar Energy &nbsp;|&nbsp; SECP Registered &nbsp;|&nbsp; AEDB Certified &nbsp;|&nbsp; PEC Registered &nbsp;|&nbsp; Proposal ${esc(p.proposalNo)}</p></div>
 </div>
 
 <script>

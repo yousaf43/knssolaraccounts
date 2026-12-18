@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { FunctionsHttpError } from "@supabase/supabase-js";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,17 +13,21 @@ export default function TwoFactorVerify() {
   const [code, setCode] = useState("");
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState(false);
   const [cooldown, setCooldown] = useState(0);
   const sentRef = useRef(false);
 
   const sendCode = async () => {
     setSending(true);
     const { error } = await supabase.functions.invoke("send-otp-email");
-    setSending(false);
     if (error) {
-      toast.error("Failed to send code. " + error.message);
+      const details = error instanceof FunctionsHttpError ? await error.context.text() : error.message;
+      setSending(false);
+      toast.error("Failed to send code. " + details);
       return;
     }
+    setSending(false);
+    setSent(true);
     toast.success(`Verification code sent to ${user?.email}`);
     setCooldown(60);
   };
@@ -50,7 +55,8 @@ export default function TwoFactorVerify() {
     const { data, error } = await supabase.functions.invoke("verify-otp", { body: { code } });
     setLoading(false);
     if (error || !data?.success) {
-      const msg = (data as { error?: string } | null)?.error || error?.message || "Verification failed";
+      const details = error instanceof FunctionsHttpError ? await error.context.text() : null;
+      const msg = (data as { error?: string } | null)?.error || details || error?.message || "Verification failed";
       toast.error(msg);
       return;
     }
@@ -74,7 +80,7 @@ export default function TwoFactorVerify() {
               <h1 className="text-2xl font-bold">Two-Factor Verification</h1>
               <p className="text-sm text-muted-foreground mt-1 flex items-center gap-1 justify-center">
                 <Mail className="w-3.5 h-3.5" />
-                Code sent to <span className="font-medium text-foreground">{maskedEmail}</span>
+                {sent ? "Code sent to" : sending ? "Sending code to" : "Code will be sent to"} <span className="font-medium text-foreground">{maskedEmail}</span>
               </p>
             </div>
           </div>

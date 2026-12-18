@@ -1993,7 +1993,7 @@ function ReportDetail({ report, onBack, monthlySales, kpiData, expenseBreakdown,
   updateInvoice: (invoice: Invoice) => Promise<unknown>;
 }) {
   const { formatCurrency, settings, formatDate } = useSettings();
-  const companyName = settings?.companyName || "K & S Solar";
+  const companyName = settings?.companyName || "K&S Solar Energy";
   const matchCustomerTokens = useMemo(() => createCustomerSearch(customers), [customers]);
   const [fromDate, setFromDate] = useState<Date | undefined>(undefined);
   const [toDate, setToDate] = useState<Date | undefined>(undefined);

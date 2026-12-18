@@ -170,7 +170,7 @@ ${lh ? ".page:before{display:none}.page{background:transparent}" : ""}
 <section class="page ${compact ? "compact" : ""}">${wm}${header}
   <div class="titlebox"><h1>Warranty Certificate</h1><div class="rule"></div><div class="certno">CERTIFICATE NO. ${esc(w.certificateNo)}</div></div>
   <div class="body">
-    <p style="margin:0">It is to certify that the following equipment has been sold and installed by <b>K&amp;S Solar Energy (Pvt) Ltd</b> to:</p>
+    <p style="margin:0">It is to certify that the following equipment has been sold and installed by <b>K&amp;S Solar Energy</b> to:</p>
     <div class="card"><div class="grid">
       <div class="k">Name</div><div class="v">${dots(w.customerName)}</div><div class="k">CNIC No.</div><div class="v">${dots(w.cnic, 22)}</div>
       <div class="k">Father Name</div><div class="v">${dots(w.fatherName)}</div><div class="k">Mobile No.</div><div class="v">${dots(w.phone, 22)}</div>

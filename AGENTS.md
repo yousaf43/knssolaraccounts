@@ -31,3 +31,4 @@
 
 - Quotation capacity and executive contact use dedicated nullable/defaulted columns; only capacity is copied into reusable samples, never executive contact. Why: saved exports stay consistent without assigning an old salesperson to a new customer.
 - Daily attendance Sheet is rewritten by the zkteco-attendance function after each stored punch batch (columns A:G only, bound company only); failed punch saves return an error so the machine resends, and a day-old gap triggers an hourly log re-request. Why: event-driven sync without polling, and outages self-heal.
+- Email 2FA uses authenticated send-otp-email and verify-otp functions with a server-side Resend key and the verified K&S sender; never fall back to onboarding@resend.dev for app users. Why: independent hosting must send real codes without exposing the key or falsely reporting owner-only test email as delivered.

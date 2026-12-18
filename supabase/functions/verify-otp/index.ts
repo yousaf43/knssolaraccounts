@@ -1,9 +1,8 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
+import { z } from "npm:zod@3";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
+const BodySchema = z.object({ code: z.string().regex(/^\d{6}$/, "Enter the 6-digit code") });
 
 async function sha256(text: string): Promise<string> {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
@@ -35,12 +34,13 @@ Deno.serve(async (req) => {
       });
     }
 
-    const { code } = await req.json();
-    if (!code || typeof code !== "string" || !/^\d{6}$/.test(code)) {
-      return new Response(JSON.stringify({ error: "Invalid code format" }), {
+    const parsed = BodySchema.safeParse(await req.json().catch(() => null));
+    if (!parsed.success) {
+      return new Response(JSON.stringify({ error: "Invalid code format", details: parsed.error.flatten().fieldErrors }), {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
+    const { code } = parsed.data;
 
     const admin = createClient(supabaseUrl, serviceKey);
     const { data: rows } = await admin

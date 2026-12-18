@@ -1,9 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
+import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 
 async function sha256(text: string): Promise<string> {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
@@ -44,8 +40,10 @@ Deno.serve(async (req) => {
 
     const admin = createClient(supabaseUrl, serviceKey);
 
-    // Generate 6-digit code
-    const code = String(Math.floor(100000 + Math.random() * 900000));
+    // Generate a cryptographically random 6-digit code.
+    const random = new Uint32Array(1);
+    crypto.getRandomValues(random);
+    const code = String(100000 + (random[0] % 900000));
     const codeHash = await sha256(code);
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
 
@@ -92,19 +90,16 @@ Deno.serve(async (req) => {
       return { ok: res.ok, status: res.status, body };
     };
 
-    let result = await sendVia("K&S Solar Energy <noreply@knssolar.com.pk>");
-    console.log("Resend attempt 1:", result.status, result.body);
-
-    if (!result.ok) {
-      // Fallback to Resend's shared sending domain when the custom domain isn't verified
-      result = await sendVia("K&S Solar Energy <onboarding@resend.dev>");
-      console.log("Resend fallback:", result.status, result.body);
-    }
+    // knssolar.com.pk is the verified company sender. Never fall back to
+    // onboarding@resend.dev: Resend only delivers that address to its account owner.
+    const fromAddress = Deno.env.get("RESEND_FROM_EMAIL") || "K&S Solar Energy <noreply@knssolar.com.pk>";
+    const result = await sendVia(fromAddress);
 
     if (!result.ok) {
       console.error("Resend failed:", result.status, result.body);
-      return new Response(JSON.stringify({ error: "Failed to send email", details: result.body }), {
-        status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      await admin.from("otp_codes").update({ used: true }).eq("user_id", user.id).eq("code_hash", codeHash);
+      return new Response(JSON.stringify({ error: "Failed to send email", status: result.status, details: result.body }), {
+        status: result.status, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
