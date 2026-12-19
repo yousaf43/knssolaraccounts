@@ -20,6 +20,10 @@ type SavingsInput = {
   sanctionedKw?: number;
   mdiKw?: number;
   industrialClass?: IndustrialClass | "auto";
+  /** All solar units are used on site in day time; nothing is exported */
+  fullSelfUse?: boolean;
+  /** PKR saved per solar unit under full self-use; blank = off-peak / normal energy rate */
+  selfUseRate?: number | null;
 };
 
 /** Generation and net billing savings for a proposal, shared by the form preview and the PDF. */
@@ -36,6 +40,8 @@ export function proposalSavings(p: SavingsInput, tariff: TariffRecord) {
     mdiKw: Number(p.mdiKw) || undefined,
     systemKw: kw,
     industrialClass: p.industrialClass && p.industrialClass !== "auto" ? p.industrialClass : undefined,
+    fullSelfUse: p.fullSelfUse === true,
+    selfUseRate: p.selfUseRate != null && String(p.selfUseRate) !== "" && Number(p.selfUseRate) > 0 ? Number(p.selfUseRate) : undefined,
   });
   const annualGen = gen.reduce((a, b) => a + b, 0);
   const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);

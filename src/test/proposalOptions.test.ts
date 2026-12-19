@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Proposal } from "@/pages/Proposals";
-import { copyProposal, nextProposalNumber, quotationPricing } from "@/lib/proposalOptions";
+import { copyProposal, nextProposalNumber, proposalTimeline, quotationPricing, scaleSchedule } from "@/lib/proposalOptions";
 
 const source = {
   id: "original", proposalNo: "KS-20261029-01", date: "2026-10-29", status: "sent",
@@ -36,5 +36,29 @@ describe("proposal options", () => {
     const result = quotationPricing({ ...source, hideItemPrices: undefined });
     expect(result.items[0].unitPrice).toBe(60000);
     expect(result.items[0].amount).toBe(180000);
+  });
+  it("takes the discount off the items total and never below zero", () => {
+    const result = quotationPricing({ ...source, discount: 30000, total: 150000 });
+    expect(result.subtotal).toBe(180000);
+    expect(result.discount).toBe(30000);
+    expect(result.total).toBe(150000);
+    expect(quotationPricing({ ...source, discount: 999999 }).total).toBe(0);
+    expect(quotationPricing({ ...source, discount: -500 }).total).toBe(180000);
+  });
+  it("prints the chosen completion time and keeps the standard schedule when none is chosen", () => {
+    expect(proposalTimeline({ timelineCount: 8, timelineUnit: "weeks" })?.label).toBe("8 weeks");
+    expect(proposalTimeline({ timelineCount: 1, timelineUnit: "days" })?.label).toBe("1 day");
+    expect(proposalTimeline({ timelineCount: 0 })).toBeNull();
+    expect(proposalTimeline({})).toBeNull();
+  });
+  it("fits every schedule activity inside the chosen number of weeks", () => {
+    const rows: [string, number, number][] = [["Contract", 0, 1], ["Grid", 6, 4], ["Handover", 10, 1]];
+    for (const steps of [1, 3, 8, 24]) {
+      for (const [, start, length] of scaleSchedule(rows, steps)) {
+        expect(length).toBeGreaterThanOrEqual(1);
+        expect(start + length).toBeLessThanOrEqual(steps);
+      }
+    }
+    expect(scaleSchedule(rows, 8)[2]).toEqual(["Handover", 6, 2]);
   });
 });

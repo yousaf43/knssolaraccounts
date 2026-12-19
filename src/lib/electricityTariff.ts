@@ -208,6 +208,10 @@ export type SavingsOptions = {
   mdiKw?: number;
   systemKw?: number;
   industrialClass?: IndustrialClass;
+  /** Every solar unit is used on site (day-time load larger than generation); nothing is exported */
+  fullSelfUse?: boolean;
+  /** PKR saved per solar unit under full self-use; defaults to the off-peak / normal energy rate */
+  selfUseRate?: number;
 };
 
 export type SavingsResult = {
@@ -232,6 +236,8 @@ export type SavingsResult = {
   /** Industrial only: class and whether time-of-use pricing was applied */
   industrialClass?: IndustrialClass;
   timeOfUse: boolean;
+  /** True when all generation is counted as used on site with zero export */
+  fullSelfUse?: boolean;
 };
 
 type Pricing = { tou: boolean; peak: number; offPeak: number; flat: number; fixed: number; cls?: IndustrialClass };
@@ -274,6 +280,23 @@ export function computeSavings(
   const gen = Array.from({ length: 12 }, (_, i) => Math.max(0, Number(genMonthly[i]) || 0));
   const usage = Array.from({ length: 12 }, (_, i) => Math.max(0, Number(monthlyUnits[i]) || 0));
   const base = { category, exportRate, daytimeShare: share, fixedMonthly: pr.fixed, industrialClass: pr.cls, timeOfUse: pr.tou };
+  if (opts.fullSelfUse) {
+    // The bill does not show the real day-time load (e.g. a factory running on generators or a new line):
+    // every solar unit replaces a grid unit at the normal energy rate and nothing is exported.
+    const avgUnits = usage.reduce((a, b) => a + b, 0) / 12;
+    const slab = r.domesticUnprotected.find((s) => s.upTo === null || (avgUnits || 500) <= s.upTo) ?? r.domesticUnprotected[r.domesticUnprotected.length - 1];
+    const normal = category === "industrial" ? (pr.tou ? pr.offPeak : pr.flat) : category === "domestic" ? slab.rate : r[category];
+    const rate = opts.selfUseRate != null && opts.selfUseRate > 0 && Number.isFinite(opts.selfUseRate) ? opts.selfUseRate : normal;
+    const zero = gen.map(() => 0);
+    const saving = gen.map((g) => g * rate);
+    const hasUsage = usage.some((u) => u > 0);
+    const peak = pr.tou ? PEAK_SHARE : 0;
+    const billBefore = hasUsage ? usage.map((u) => billUnits(u * peak, u * (1 - peak), category, r, pr)) : saving;
+    const billAfter = billBefore.map((b, i) => Math.max(0, b - saving[i]));
+    // Whole units × rate, so the printed "units × rate" matches the saving to the rupee
+    const yearSave = Math.round(Math.round(gen.reduce((a, b) => a + b, 0)) * rate);
+    return { ...base, fullSelfUse: true, daytimeShare: 1, billBefore, billAfter, exportCredit: zero, netBill: billAfter, selfUse: gen, exported: zero, imported: zero, yearSave, monthSave: Math.round(yearSave / 12), avgRate: rate };
+  }
   if (!usage.some((u) => u > 0)) {
     const typical = category === "domestic" ? 500 : 2000;
     const rate = (billUnits(typical * peakShare, typical * (1 - peakShare), category, r, pr) - pr.fixed * (1 + r.gst / 100)) / typical;

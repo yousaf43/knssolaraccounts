@@ -22,7 +22,7 @@ import { printProposal } from "@/lib/proposalPrint";
 import { proposalPdf } from "@/lib/proposalPdf";
 import { deliveryRequest } from "@/lib/proposalDelivery";
 import { deliveryReady } from "../../supabase/functions/_shared/proposal-delivery-policy";
-import { copyProposal, nextProposalNumber } from "@/lib/proposalOptions";
+import { copyProposal, nextProposalNumber, proposalDiscount } from "@/lib/proposalOptions";
 import { productIdentityKey, type ProductResearch } from "@/lib/productSpecs";
 import { ProposalProductDetails } from "@/components/ProposalProductDetails";
 import { ProposalItemDatasheets } from "@/components/ProposalItemDatasheets";
@@ -102,6 +102,10 @@ export interface Proposal {
   sanctionedKw?: number;
   mdiKw?: number;
   industrialClass?: IndustrialClass | "auto";
+  /** All solar units are used on site in day time; nothing is exported */
+  fullSelfUse?: boolean;
+  /** PKR saved per solar unit under full self-use; blank = off-peak / normal energy rate */
+  selfUseRate?: number | null;
   battery: ProposalBattery | null;
   billSummary?: import('../../supabase/functions/_shared/proposal-planning').BillSummary;
   monthlyUnits: number[];
@@ -109,6 +113,13 @@ export interface Proposal {
   hideItemPrices?: boolean;
   /** Undefined means on: attach saved product datasheets after the quotation. */
   attachDatasheets?: boolean;
+  /** PKR taken off the items total; `total` is the amount after this discount */
+  discount?: number;
+  /** Completion time promised to the customer; empty keeps the standard indicative schedule */
+  timelineCount?: number;
+  timelineUnit?: "days" | "weeks";
+  /** Operations and maintenance is offered separately and left out of the cost model */
+  omOptional?: boolean;
   total: number;
   paymentMethod: string;
   delivery: string;
@@ -243,6 +254,9 @@ export default function Proposals() {
     () => form.items.reduce((a, it) => a + (it.amount || 0), 0),
     [form.items]
   );
+  const discount = proposalDiscount(itemsTotal, form.discount);
+  const netTotal = itemsTotal - discount;
+  const selfUseDefault = useMemo(() => proposalSavings({ ...form, systemKw, fullSelfUse: true, selfUseRate: null }, tariff).sv.avgRate, [form, systemKw, tariff]);
 
   const filtered = rows.filter((r) => matchCustomerTokens(tokenize(search), r.proposal_no, r.customer_name));
   const { paginatedItems, currentPage, totalPages, totalItems, goToPage, resetPage } = usePagination(filtered, 25);
@@ -441,9 +455,9 @@ export default function Proposals() {
       customer_name: form.customerName,
       system_type: form.systemType,
       system_kw: systemKw,
-      total: itemsTotal,
+      total: netTotal,
       status: form.status,
-      data: JSON.parse(JSON.stringify({ ...form, systemKw, total: itemsTotal })),
+      data: JSON.parse(JSON.stringify({ ...form, discount, systemKw, total: netTotal })),
       updated_at: new Date().toISOString(),
     };
     if (editing) {
@@ -812,13 +826,27 @@ export default function Proposals() {
                   </p>
                 </div>
               </div>
+              <div className="mt-3 flex items-start gap-2">
+                <Checkbox id="proposal-full-self-use" className="mt-0.5" checked={form.fullSelfUse === true} onCheckedChange={(checked) => set("fullSelfUse", checked === true)} />
+                <div>
+                  <Label htmlFor="proposal-full-self-use">100% solar self-use (zero export)</Label>
+                  <p className="text-[11px] text-muted-foreground">Customer uses every solar unit in day time, so nothing goes to the grid at the low buy-back rate.</p>
+                </div>
+              </div>
               <div className="mt-3 grid grid-cols-2 md:grid-cols-4 gap-3">
                 <div>
                   <Label>Day-time use (%)</Label>
-                  <Input type="number" min={0} max={100} value={form.daytimeShare ?? ""} placeholder={String(Math.round(DEFAULT_DAYTIME_SHARE[detected.category] * 100))} onChange={(e) => set("daytimeShare", e.target.value === "" ? null : Math.min(100, Math.max(0, +e.target.value)))} />
+                  <Input type="number" min={0} max={100} disabled={form.fullSelfUse === true} value={form.fullSelfUse ? 100 : form.daytimeShare ?? ""} placeholder={String(Math.round(DEFAULT_DAYTIME_SHARE[detected.category] * 100))} onChange={(e) => set("daytimeShare", e.target.value === "" ? null : Math.min(100, Math.max(0, +e.target.value)))} />
                   <p className="text-[11px] text-muted-foreground mt-1">Share of units used while the sun is up</p>
                 </div>
-                {form.netBilling && (
+                {form.fullSelfUse && (
+                  <div>
+                    <Label htmlFor="proposal-self-rate">Grid rate saved (PKR/unit)</Label>
+                    <Input id="proposal-self-rate" type="number" step="0.01" min={0} value={form.selfUseRate ?? ""} placeholder={String(+selfUseDefault.toFixed(2))} onChange={(e) => set("selfUseRate", e.target.value === "" ? null : Math.max(0, +e.target.value))} />
+                    <p className="text-[11px] text-muted-foreground mt-1">Blank = normal (off-peak) rate</p>
+                  </div>
+                )}
+                {form.netBilling && !form.fullSelfUse && (
                   <div>
                     <Label>Export rate (PKR/unit)</Label>
                     <Input type="number" step="0.01" min={0} value={form.exportRate ?? ""} placeholder={String(tariff.rates.exportRate)} onChange={(e) => set("exportRate", e.target.value === "" ? null : Math.max(0, +e.target.value))} />
@@ -847,9 +875,9 @@ export default function Proposals() {
               {systemKw > 0 && (
                 <div className="mt-3 rounded-md border bg-muted/40 p-3 text-xs grid grid-cols-2 md:grid-cols-4 gap-2" data-testid="savings-preview">
                   <div>Used on site<br /><b className="text-sm text-foreground">{Math.round(preview.yearSelf).toLocaleString()} units/yr</b></div>
-                  <div>{form.netBilling ? `Exported @ PKR ${preview.sv.exportRate}` : "Not used (no net billing)"}<br /><b className="text-sm text-foreground">{Math.round(form.netBilling ? preview.yearExport : preview.annualGen - preview.yearSelf).toLocaleString()} units/yr</b></div>
+                  <div>{form.fullSelfUse ? "Exported (none)" : form.netBilling ? `Exported @ PKR ${preview.sv.exportRate}` : "Not used (no net billing)"}<br /><b className="text-sm text-foreground">{Math.round(form.netBilling || form.fullSelfUse ? preview.yearExport : preview.annualGen - preview.yearSelf).toLocaleString()} units/yr</b></div>
                   <div>Yearly saving<br /><b className="text-sm text-foreground">{formatCurrency(preview.sv.yearSave)}</b></div>
-                  <div>Payback<br /><b className="text-sm text-foreground">{preview.sv.yearSave > 0 && itemsTotal > 0 ? `${(itemsTotal / preview.sv.yearSave).toFixed(1)} years` : "—"}</b></div>
+                  <div>Payback<br /><b className="text-sm text-foreground">{preview.sv.yearSave > 0 && netTotal > 0 ? `${(netTotal / preview.sv.yearSave).toFixed(1)} years` : "—"}</b></div>
                   {preview.annualGen > 0 && preview.yearSelf / preview.annualGen < 0.5 && (
                     <p className="col-span-2 md:col-span-4 text-destructive">Most solar units go to the grid at the low buy-back rate. A smaller system or more day-time use would pay back faster.</p>
                   )}
@@ -883,12 +911,12 @@ export default function Proposals() {
                     <TableHeader>
                       <TableRow>
                         <TableHead className="w-8">#</TableHead>
-                        <TableHead>Item / Brand</TableHead>
-                        <TableHead>Description</TableHead>
-                        <TableHead className="w-20">Qty</TableHead>
-                        <TableHead className="w-20">Unit</TableHead>
-                        <TableHead className="w-28">Unit price</TableHead>
-                        <TableHead className="w-28 text-right">Amount</TableHead>
+                        <TableHead className="min-w-[150px]">Item / Brand</TableHead>
+                        <TableHead className="min-w-[240px]">Description</TableHead>
+                        <TableHead className="min-w-[110px]">Qty</TableHead>
+                        <TableHead className="min-w-[100px]">Unit</TableHead>
+                        <TableHead className="min-w-[140px]">Unit price</TableHead>
+                        <TableHead className="min-w-[120px] text-right">Amount</TableHead>
                         <TableHead className="w-10"></TableHead>
                       </TableRow>
                     </TableHeader>
@@ -922,6 +950,18 @@ export default function Proposals() {
                         <TableCell className="text-right font-bold">{formatCurrency(itemsTotal)}</TableCell>
                         <TableCell />
                       </TableRow>
+                      <TableRow>
+                        <TableCell colSpan={5} className="text-right font-semibold"><Label htmlFor="proposal-discount">Discount (PKR)</Label></TableCell>
+                        <TableCell colSpan={2}><Input id="proposal-discount" type="number" min={0} className="text-right" value={form.discount || ""} placeholder="0" onChange={(e) => set("discount", Math.max(0, Math.round(+e.target.value) || 0))} /></TableCell>
+                        <TableCell />
+                      </TableRow>
+                      {discount > 0 && (
+                        <TableRow>
+                          <TableCell colSpan={6} className="text-right font-semibold">Total after discount</TableCell>
+                          <TableCell className="text-right font-bold whitespace-nowrap" data-testid="proposal-net-total">{formatCurrency(netTotal)}</TableCell>
+                          <TableCell />
+                        </TableRow>
+                      )}
                     </TableBody>
                   </Table>
                 </div>
@@ -931,6 +971,27 @@ export default function Proposals() {
                 <div><Label>Delivery</Label><Input value={form.delivery} onChange={(e) => set("delivery", e.target.value)} /></div>
                 <div><Label>Sales executive (mobile)</Label><Input value={form.salesExec} onChange={(e) => set("salesExec", e.target.value)} /></div>
                 <div><Label>Offer valid for (days)</Label><Input type="number" min={1} value={form.validDays} onChange={(e) => set("validDays", +e.target.value)} /></div>
+                <div>
+                  <Label htmlFor="proposal-timeline">Project completion time</Label>
+                  <div className="flex gap-2">
+                    <Input id="proposal-timeline" type="number" min={1} max={form.timelineUnit === "days" ? 30 : 24} placeholder="Standard" value={form.timelineCount || ""} onChange={(e) => set("timelineCount", Math.max(0, Math.round(+e.target.value) || 0))} />
+                    <Select value={form.timelineUnit || "weeks"} onValueChange={(v) => set("timelineUnit", v as "days" | "weeks")}>
+                      <SelectTrigger className="w-32" aria-label="Completion time unit"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="days">Days</SelectItem>
+                        <SelectItem value="weeks">Weeks</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <p className="text-[11px] text-muted-foreground mt-1">Printed on the schedule and timeline pages</p>
+                </div>
+                <div className="flex items-start gap-2 md:pt-6">
+                  <Checkbox id="proposal-om-optional" className="mt-0.5" checked={form.omOptional === true} onCheckedChange={(checked) => set("omOptional", checked === true)} />
+                  <div>
+                    <Label htmlFor="proposal-om-optional">Operations and maintenance is optional</Label>
+                    <p className="text-[11px] text-muted-foreground">Shown as an optional service, not included in the total or payback.</p>
+                  </div>
+                </div>
                 <div className="md:col-span-2">
                   <Label>Terms and conditions (one per line; start with ! for red)</Label>
                   <Textarea rows={5} value={form.terms} onChange={(e) => set("terms", e.target.value)} />

@@ -1,5 +1,5 @@
 import type { Proposal } from "@/pages/Proposals";
-import { quotationPricing } from "@/lib/proposalOptions";
+import { proposalTimeline, quotationPricing, scaleSchedule } from "@/lib/proposalOptions";
 import { printableProductFacts } from "@/lib/productSpecs";
 import ppibLogo from "@/assets/proposal/ppib-logo.png.asset.json";
 import { proposalCoverImage, proposalProjects } from "@/lib/proposalImagery";
@@ -52,7 +52,9 @@ export function referenceProposalHtml(
   const total = pricing.total || 0;
   const yearSave = sv.yearSave || 0;
   const payback = yearSave > 0 ? total / yearSave : 0;
-  const DEG = 0.005, ESC = 0, OM = 0.01;
+  const full = sv.fullSelfUse === true;
+  const DEG = 0.005, ESC = 0, OM = p.omOptional ? 0 : 0.01;
+  const timeline = proposalTimeline(p);
   let cum = -total, life = 0, pbYear = 0;
   const cash: number[] = [cum];
   for (let y = 1; y <= 25; y++) {
@@ -60,6 +62,8 @@ export function referenceProposalHtml(
     life += s; cum += s; cash.push(cum);
     if (!pbYear && cum >= 0) pbYear = y;
   }
+  // Without a yearly O&M cost the cash payback is shown to one decimal, between the two years it falls in
+  const cashPb = pbYear ? (OM ? `${pbYear} yrs` : `${(pbYear - 1 + -cash[pbYear - 1] / (cash[pbYear] - cash[pbYear - 1])).toFixed(1)} yrs`) : "—";
   const roi = total ? ((life - total) / total) * 100 : 0;
   const lifeGen = Array.from({ length: 25 }, (_, y) => annualGen * Math.pow(1 - DEG, y)).reduce((a, b) => a + b, 0);
   const lcoe = lifeGen ? (total * (1 + OM * 25)) / lifeGen : 0;
@@ -129,8 +133,8 @@ export function referenceProposalHtml(
   const projectGallery = page("Our Completed Projects", "Real K&amp;S Solar Energy installations", `<div class="project-gallery">${proposalProjects.map((pr, i) => `<article class="project-photo"><div class="project-images">${pr.photos.map((url, j) => `<img src="${abs(url)}" alt="${esc(pr.title)} — ${j ? "solar panels" : "site view"}">`).join("")}</div><div class="project-info"><span class="project-index">0${i + 1}</span><div><h2>${esc(pr.title)}</h2><p>${esc(pr.place)}</p></div><b>${esc(pr.capacity)}</b></div></article>`).join("")}</div>`);
 
   const p3 = page("Executive Summary", "K&amp;S Solar Energy | Run by Sun.", `
-    <p class="lead">K&amp;S Solar Energy proposes to design, supply, install and commission a <b>${kw} kW ${type}</b> solar power system at <b>${esc(site)}</b> for <b>${esc(client)}</b>. ${hasUsage ? `The system is sized against your average consumption of <b>${n0(avgUnits)} units</b> per month` : "The system is sized"} to cut your bill and protect you from future tariff increases.</p>
-    ${h2("Key Figures")}<div class="g3">${card(pkr(avgBefore), "Average monthly bill", "cr")}${card(`${kw} kW`, "Proposed system size", "am")}${card(`${n0(annualGen)} kWh`, "Estimated annual generation", "tl")}${card(`${reduction}%`, "Estimated bill reduction", "cr")}${card(pkr(total), "Total investment", "nv")}${card(`${pbTxt} years`, "Estimated payback", "or")}</div>
+    <p class="lead">K&amp;S Solar Energy proposes to design, supply, install and commission a <b>${kw} kW ${type}</b> solar power system at <b>${esc(site)}</b> for <b>${esc(client)}</b>. ${full ? "The system is sized so that its full solar output is used by your day-time load," : hasUsage ? `The system is sized against your average consumption of <b>${n0(avgUnits)} units</b> per month` : "The system is sized"} to cut your bill and protect you from future tariff increases.</p>
+    ${h2("Key Figures")}<div class="g3">${full ? card(pkr(sv.monthSave), "Estimated monthly savings", "cr") : card(pkr(avgBefore), "Average monthly bill", "cr")}${card(`${kw} kW`, "Proposed system size", "am")}${card(`${n0(annualGen)} kWh`, "Estimated annual generation", "tl")}${full ? card("100%", "Estimated solar self-use", "cr") : card(`${reduction}%`, "Estimated bill reduction", "cr")}${card(pkr(total), "Total investment", "nv")}${card(`${pbTxt} years`, "Estimated payback", "or")}</div>
     ${h2("Why Choose K&amp;S Solar Energy", "tl")}<div class="g2">${box("Direct importer", "Direct importer of JA Solar panels.", "am")}${box("Authorized dealer", "Authorized dealer and sub-distributor of Itel Energy inverters and lithium batteries.", "tlb")}${box("Registered company", "SECP and PPIB registered, operating since 2013.", "orb")}${box("One year free maintenance", "After-sales support across Punjab and Sindh.", "nvb")}</div>
     ${h2("System at a Glance", "nv")}<div class="flow">${flow}</div>`);
 
@@ -138,7 +142,7 @@ export function referenceProposalHtml(
     <div class="g2 top">${tbl(["Client Details", ""], [["Client", esc(p.customerName || "—")], ["Organization", esc(p.companyName || "—")], ["Contact", esc(p.phone || "—")], ["Site address", esc(site)], ["Connection", esc(CATEGORY_LABEL[category] || category)], ["Electricity provider", esc(p.disco || "—")], ["Reference no.", esc(p.proposalNo)]], "kv")}
     ${tbl(["Site Survey", ""], [["System type", type], ["Mounting", esc(p.structureType || "—")], ["Structures", String(p.structureQty || "—")], ["Earthing", p.earthing ? "Included" : "As required"], ["Net billing", p.netBilling ? "Yes" : "No"], ...(p.sanctionedKw ? [["Sanctioned load", `${p.sanctionedKw} kW`]] : []), ["Survey date", p.date ? formatDate(p.date) : "—"]], "kv")}</div>
     ${h2("Electricity Consumption")}${tbl(["Month", "Units (kWh)", "Bill (PKR)"], [...MONTHS.map((m, i) => [m, units[i] ? n0(units[i]) : "—", sv.billBefore[i] ? n0(sv.billBefore[i]) : "—"]), ["<b>Average</b>", `<b>${n0(avgUnits)}</b>`, `<b>${n0(avgBefore)}</b>`]], "sm")}
-    ${h2("Client Objectives", "tl")}<div class="g3">${card("Reduce monthly electricity bill", "", "am s")}${card(bat || p.systemType !== "on-grid" ? "Backup during load-shedding" : "Protection from tariff increases", "", "tl s")}${card(p.netBilling ? "Export surplus via net billing" : "Run day-time loads on solar", "", "or s")}</div>`);
+    ${h2("Client Objectives", "tl")}<div class="g3">${card("Reduce monthly electricity bill", "", "am s")}${card(bat || p.systemType !== "on-grid" ? "Backup during load-shedding" : "Protection from tariff increases", "", "tl s")}${card(p.netBilling && !full ? "Export surplus via net billing" : "Run day-time loads on solar", "", "or s")}</div>`);
 
   const p5 = page("Proposed Solution", `${kw} kW ${type}`, `
     <p class="lead">Based on the survey and load analysis, we recommend a <b>${kw} kW</b> system built around ${esc(p.panelBrand)} panels${hasInv ? `, ${esc(invText)} ${type.toLowerCase()} inverter${invs.length > 1 || invs[0].qty > 1 ? `s (${invKw} kW total)` : ""}` : ""}${bat ? ` and ${esc(bat.brand)} ${batKwh.toFixed(1)} kWh battery backup` : ""}.</p>
@@ -148,11 +152,12 @@ export function referenceProposalHtml(
 
   const p6 = page("Performance and Savings", "Estimates for planning", `
     <p class="lead">The system is expected to generate about <b>${n0(annualGen)} kWh</b> in its first year. Output declines slowly as panels age and varies with season, temperature, dust and cloud cover.</p>
-    ${h2("Monthly Bill: Before and After")}<div class="g2">${card(pkr(avgBefore), "Current average bill", "nv big")}${card(pkr(avgAfter), p.netBilling ? "Estimated bill after solar and export credit" : "Estimated bill after solar", "am big")}</div>
-    ${hasUsage ? `${h2(p.netBilling ? "How Solar Units Are Used (Net Billing)" : "How Solar Units Are Used", "nv")}${tbl(["Units per year", "kWh", "Share", "Value"], [["Used on site while the sun is up", n0(est.yearSelf), pct(est.yearSelf, annualGen), "Saves the full tariff"], ...(p.netBilling ? [["Exported to the grid", n0(est.yearExport), pct(est.yearExport, annualGen), `PKR ${sv.exportRate} per unit (${pkr(est.yearExport * sv.exportRate)}/yr)`]] : [["Not used (no net billing)", n0(annualGen - est.yearSelf), pct(annualGen - est.yearSelf, annualGen), "No credit"]]), ["Still bought from the grid (night and evening peak)", n0(est.yearImport), pct(est.yearImport, annualUnits) + " of use", tariffLabel]])}` : ""}
-    ${h2("Expected Generation", "tl")}${tbl(["Parameter", "Value"], [["Average daily generation", `${n0(annualGen / 365)} kWh`], ["Average monthly generation", `${n0(annualGen / 12)} kWh`], ["Annual generation (Year 1)", `${n0(annualGen)} kWh`], ["Solar coverage of consumption", hasUsage ? `${Math.min(100, Math.round((annualGen / annualUnits) * 100))}%` : "—"], ["Annual panel degradation", "0.5%"], ["25-year cumulative generation", `${n0(lifeGen)} kWh`]])}
+    ${full ? `${h2("Monthly Savings Estimate")}<div class="g2">${card(pkr(sv.monthSave), "Estimated monthly savings", "nv big")}${card(`PKR ${sv.avgRate.toFixed(2)}`, "Grid rate saved per solar unit", "am big")}</div>
+    ${h2("How Solar Units Are Used", "nv")}${tbl(["Units per year", "kWh", "Share", "Value"], [["Used on site while the sun is up", n0(annualGen), "100%", `Saves PKR ${sv.avgRate.toFixed(2)} per unit`], ["Exported to the grid", "0", "0%", "No export assumed"]])}` : `${h2("Monthly Bill: Before and After")}<div class="g2">${card(pkr(avgBefore), "Current average bill", "nv big")}${card(pkr(avgAfter), p.netBilling ? "Estimated bill after solar and export credit" : "Estimated bill after solar", "am big")}</div>`}
+    ${hasUsage && !full ? `${h2(p.netBilling ? "How Solar Units Are Used (Net Billing)" : "How Solar Units Are Used", "nv")}${tbl(["Units per year", "kWh", "Share", "Value"], [["Used on site while the sun is up", n0(est.yearSelf), pct(est.yearSelf, annualGen), "Saves the full tariff"], ...(p.netBilling ? [["Exported to the grid", n0(est.yearExport), pct(est.yearExport, annualGen), `PKR ${sv.exportRate} per unit (${pkr(est.yearExport * sv.exportRate)}/yr)`]] : [["Not used (no net billing)", n0(annualGen - est.yearSelf), pct(annualGen - est.yearSelf, annualGen), "No credit"]]), ["Still bought from the grid (night and evening peak)", n0(est.yearImport), pct(est.yearImport, annualUnits) + " of use", tariffLabel]])}` : ""}
+    ${h2("Expected Generation", "tl")}${tbl(["Parameter", "Value"], [["Average daily generation", `${n0(annualGen / 365)} kWh`], ["Average monthly generation", `${n0(annualGen / 12)} kWh`], ["Annual generation (Year 1)", `${n0(annualGen)} kWh`], ...(full ? [] : [["Solar coverage of consumption", hasUsage ? `${Math.min(100, Math.round((annualGen / annualUnits) * 100))}%` : "—"]]), ["Annual panel degradation", "0.5%"], ["25-year cumulative generation", `${n0(lifeGen)} kWh`]])}
     ${h2("Return on Investment")}<div class="g4">${card(pkr(sv.monthSave), "Monthly savings", "cr")}${card(pkr(yearSave), "Annual savings", "am")}${card(`${pbTxt} years`, "Payback period", "tl")}${card(pkr(life), "25-year savings", "or")}</div>
-    <p class="note">Savings depend on tariff (${esc(tariffLabel)}), day-time consumption (${Math.round(sv.daytimeShare * 100)}% assumed) and net billing terms at the time of operation. ${sv.fixedMonthly > 0 ? `Fixed / MDI charges of about ${pkr(sv.fixedMonthly)} per month (before tax) are not reduced by solar. ` : ""}Figures are estimates, not guarantees.</p>`);
+    <p class="note">${full ? `Savings assume every solar unit is used on site in day time at PKR ${sv.avgRate.toFixed(2)} per unit (${esc(tariffLabel)}), with no export to the grid. ` : `Savings depend on tariff (${esc(tariffLabel)}), day-time consumption (${Math.round(sv.daytimeShare * 100)}% assumed) and net billing terms at the time of operation. `}${sv.fixedMonthly > 0 ? `Fixed / MDI charges of about ${pkr(sv.fixedMonthly)} per month (before tax) are not reduced by solar. ` : ""}Figures are estimates, not guarantees.</p>`);
 
   const p7 = page("Energy Yield and Impact", "Estimates for planning", `
     <p class="lead">Energy yield is estimated using site irradiance for Punjab, tilt, shading and typical system losses.</p>
@@ -164,13 +169,14 @@ export function referenceProposalHtml(
 
   const p8 = page("Financial Analysis", "25-year view", `
     ${h2("Cumulative Cash Flow and Payback")}${cashSvg}
-    <p class="note">Illustrative model: current tariff${p.netBilling ? `, net billing export at PKR ${sv.exportRate}/unit` : ""}, panel degradation 0.5% per year, O&amp;M 1% of cost per year.</p>
-    <div class="g4">${card(`${pbTxt} yrs`, "Simple payback", "am")}${card(pbYear ? `${pbYear} yrs` : "—", "Cash payback incl. O&amp;M", "cr")}${card(`${n0(roi)}%`, "25-year ROI", "tl")}${card(pkr(life - total), "Net 25-year gain", "nv")}${card(`PKR ${lcoe.toFixed(1)}`, "LCOE per kWh", "or")}${card(pkr(yearSave), "Year-1 savings", "am")}${card(pkr(sv.monthSave), "Monthly savings", "cr")}${card(`PKR ${(sv.avgRate || 0).toFixed(1)}`, "Avg grid rate per unit", "tl")}</div>
-    ${h2("Assumptions")}${tbl(["Assumption", "Value"], [["Analysis period", "25 years"], ["Panel degradation", "0.5% per year"], ["Annual O&amp;M cost", "1% of system cost"], ["Tariff category", esc(tariffLabel)], ["Grid rate", esc(rateText)], ...(sv.fixedMonthly > 0 ? [["Fixed / MDI charges", `${pkr(sv.fixedMonthly)} per month, unchanged by solar`]] : []), ["Day-time use", `${Math.round(sv.daytimeShare * 100)}% of consumption`], ["Billing method", p.netBilling ? "Net billing (NEPRA Prosumer Regulations 2026)" : "Self-consumption only"], ...(p.netBilling ? [["Export (buy-back) rate", `PKR ${sv.exportRate} per unit`]] : []), ["Tariff source", esc(`${tariff.source}${tariff.effectiveLabel ? `, ${tariff.effectiveLabel}` : ""}`)]])}`);
+    <p class="note">Illustrative model: ${full ? `100% day-time self-use at PKR ${sv.avgRate.toFixed(2)}/unit` : `current tariff${p.netBilling ? `, net billing export at PKR ${sv.exportRate}/unit` : ""}`}, panel degradation 0.5% per year${OM ? ", O&amp;M 1% of cost per year" : ""}.</p>
+    <div class="g4">${card(`${pbTxt} yrs`, "Simple payback", "am")}${card(cashPb, OM ? "Cash payback incl. O&amp;M" : "Cash payback", "cr")}${card(`${n0(roi)}%`, "25-year ROI", "tl")}${card(pkr(life - total), "Net 25-year gain", "nv")}${card(`PKR ${lcoe.toFixed(1)}`, "LCOE per kWh", "or")}${card(pkr(yearSave), "Year-1 savings", "am")}${card(pkr(sv.monthSave), "Monthly savings", "cr")}${full ? card(`PKR ${sv.avgRate.toFixed(2)}`, "Grid rate saved per unit", "tl") : card(`PKR ${(sv.avgRate || 0).toFixed(1)}`, "Avg grid rate per unit", "tl")}</div>
+    ${h2("Assumptions")}${tbl(["Assumption", "Value"], [["Analysis period", "25 years"], ["Panel degradation", "0.5% per year"], ["Annual O&amp;M cost", OM ? "1% of system cost" : "1% of system cost (optional O&amp;M, not included)"], ["Tariff category", esc(tariffLabel)], ["Grid rate", esc(rateText)], ...(sv.fixedMonthly > 0 ? [["Fixed / MDI charges", `${pkr(sv.fixedMonthly)} per month, unchanged by solar`]] : []), ...(full ? [["Day-time use", "100% of solar output used on site"], ["Grid rate saved", `PKR ${sv.avgRate.toFixed(2)} per unit`], ["Export (buy-back) rate", "Not applicable (100% self-use assumed)"]] : [["Day-time use", `${Math.round(sv.daytimeShare * 100)}% of consumption`], ["Billing method", p.netBilling ? "Net billing (NEPRA Prosumer Regulations 2026)" : "Self-consumption only"], ...(p.netBilling ? [["Export (buy-back) rate", `PKR ${sv.exportRate} per unit`]] : [])]), ["Tariff source", esc(`${tariff.source}${tariff.effectiveLabel ? `, ${tariff.effectiveLabel}` : ""}`)]])}`);
 
   const p9 = `<section class="pg auto">${head("Commercial Offer", `Quotation No. ${esc(p.proposalNo)}`)}<div class="bd">
     ${tbl(priced ? ["Item", "Qty", "Unit (PKR)", "Amount (PKR)"] : ["Item", "Qty"], itemRows, "qt")}
-    <div class="totbar"><span>Total Investment</span><b>${pkr(total)}</b></div>
+    ${pricing.discount > 0 ? `<div class="subtot"><div><span>Subtotal</span><b>${pkr(pricing.subtotal)}</b></div><div class="disc"><span>Discount</span><b>− ${pkr(pricing.discount)}</b></div></div>` : ""}
+    <div class="totbar"><span>${pricing.discount > 0 ? "Total Investment after Discount" : "Total Investment"}</span><b>${pkr(total)}</b></div>
     ${h2("Payment Terms")}<div class="g2 pay">${card("100%", "Full payment in advance with order", "pa")}${card(esc(proposalPaymentMethod(p.paymentMethod)), "Payment method", "pd")}</div>
     ${p.delivery ? `<p class="note"><b>Delivery:</b> ${esc(p.delivery)}</p>` : ""}
     ${terms.length ? `${h2("Terms and Conditions", "nv")}<ol class="kt">${terms.map((t) => `<li${t.startsWith("!") ? ' class="red"' : ""}>${esc(t.replace(/^!\s*/, ""))}</li>`).join("")}</ol>` : ""}
@@ -178,10 +184,12 @@ export function referenceProposalHtml(
   </div>${foot()}</section>`;
 
   const gRows: [string, number, number, string][] = [["Contract and advance", 0, 1, "am"], ["Design and approvals", 1, 2, "or"], ["Procurement and shipping", 1, 3, "tl"], ["Civil works and structure", 3, 2, "nv"], ["Panels and electrical install", 4, 2, "am"], ["Testing and commissioning", 6, 1, "or"], ["Grid connection / net metering", 6, 4, "tl"], ["Handover and training", 10, 1, "nv"]];
-  const gantt = `<table class="gt"><thead><tr><th>Activity</th>${Array.from({ length: 12 }, (_, i) => `<th>W${i + 1}</th>`).join("")}</tr></thead><tbody>${gRows.map(([l, s, d, c]) => `<tr><td>${l}</td>${Array.from({ length: 12 }, (_, i) => `<td>${i >= s && i < s + d ? `<i class="${c}"></i>` : ""}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+  const gSteps = timeline ? timeline.count : 12;
+  const gLetter = timeline?.unit === "days" ? "D" : "W";
+  const gantt = `<table class="gt${gSteps > 16 ? " tight" : ""}"><thead><tr><th>Activity</th>${Array.from({ length: gSteps }, (_, i) => `<th>${gSteps > 16 ? "" : gLetter}${i + 1}</th>`).join("")}</tr></thead><tbody>${(timeline ? scaleSchedule(gRows, gSteps) : gRows).map(([l, s, d, c]) => `<tr><td>${l}</td>${Array.from({ length: gSteps }, (_, i) => `<td>${i >= s && i < s + d ? `<i class="${c}"></i>` : ""}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
   const p10 = page("Delivery and Operations", "Schedule, O&amp;M and risks", `
-    ${h2("Project Schedule")}${gantt}<p class="note">Indicative 12-week plan; the final schedule is confirmed at contract signing.</p>
-    ${h2("Operations and Maintenance", "tl")}${tbl(["Service", "Frequency"], [["Module cleaning", "Every 2–3 weeks, by site dust level"], ["Electrical and structural inspection", "Quarterly"], [bat ? "Inverter and battery health check" : "Inverter health check", "Semi-annual"], ["Remote performance monitoring", "Continuous"], ["Fault response time", "24–48 hours"]])}
+    ${h2("Project Schedule")}${gantt}<p class="note">${timeline ? `Project completion in about <b>${timeline.label}</b> after the advance payment${gSteps > 16 ? ` (columns show each ${timeline.unit.slice(0, -1)})` : ""}` : "Indicative 12-week plan"}; the final schedule is confirmed at contract signing.</p>
+    ${h2(p.omOptional ? "Operations and Maintenance (Optional)" : "Operations and Maintenance", "tl")}${p.omOptional ? `<p class="note"><b>Optional service:</b> not included in the Total Investment. Available on request and quoted separately.</p>` : ""}${tbl(["Service", "Frequency"], [["Module cleaning", "Every 2–3 weeks, by site dust level"], ["Electrical and structural inspection", "Quarterly"], [bat ? "Inverter and battery health check" : "Inverter health check", "Semi-annual"], ["Remote performance monitoring", "Continuous"], ["Fault response time", "24–48 hours"]])}
     ${h2("Key Risks and Mitigation")}${tbl(["Risk", "Mitigation"], [["Material delay", "Early ordering from own import stock and partners"], ["Bad weather", "Schedule buffer; work-at-height safety rules"], ["Grid approval delay", "Application filed early; documents prepared in advance"], ["Future shading", "Shading analysis and design margin"]])}`);
 
   const p11 = page("Standards, Quality and FAQ", "International practice", `
@@ -191,7 +199,7 @@ export function referenceProposalHtml(
     <p class="note"><b>Handover documents:</b> as-built drawings, test and commissioning reports, datasheets and warranty certificates, O&amp;M manual, monitoring access.</p>
     ${h2("Frequently Asked Questions")}<div class="faq"><p><b>How often should panels be cleaned?</b> Every 2–3 weeks depending on dust.</p><p><b>Can the system be expanded later?</b> Yes, subject to inverter capacity and roof area.</p><p><b>Does it work on cloudy days?</b> Yes, at reduced output${bat ? "; the battery covers backup" : ""}.</p><p><b>Who do I call for service?</b> K&amp;S support: ${PHONE}.</p></div>`);
 
-  const steps = [["Contract and advance", "am"], ["Design approval", "cr"], ["Material delivery", "cr"], ["Structure and panels", "cr"], [hasInv ? "Inverter and wiring" : "Wiring", "cr"], ["Testing and commissioning", "cr"], ["Handover and training", "cr"], ["≈ 2–3 weeks", "or"]];
+  const steps = [["Contract and advance", "am"], ["Design approval", "cr"], ["Material delivery", "cr"], ["Structure and panels", "cr"], [hasInv ? "Inverter and wiring" : "Wiring", "cr"], ["Testing and commissioning", "cr"], ["Handover and training", "cr"], [timeline ? `≈ ${timeline.label}` : "≈ 2–3 weeks", "or"]];
   const p12 = page("Timeline, Warranty and<br>Terms", "One year free<br>maintenance", `
     ${h2("Implementation Plan")}<div class="g4 steps">${steps.map(([t, c], i) => `<div class="cd ${c}"><b>${i < 7 ? i + 1 : "⏱"}</b><span>${t}</span></div>`).join("")}</div>
     ${h2("Warranty and Support", "tl")}${tbl(["Component", "Warranty", "Provided by"], warrantyRows)}
@@ -262,6 +270,8 @@ table.qt td:nth-child(n+2),table.qt th:nth-child(n+2){text-align:right;white-spa
 .flow{display:flex;align-items:center;gap:3mm}.flow em{font-style:normal;color:var(--mu);font-size:14px}.fl{flex:1;border-radius:2.5mm;padding:3mm;text-align:center;font-weight:700;font-size:10.5px}.fl small{display:block;font-weight:500;font-size:8.5px}
 .fl.am{background:var(--am);color:var(--nv)}.fl.or{background:var(--or);color:#fff}.fl.tl{background:var(--tl);color:#fff}.fl.nv{background:var(--nv);color:#fff}
 .note{font-size:8.5px;color:var(--mu);font-style:italic;margin-top:2mm}
+.subtot{margin-top:4mm;border:1px solid var(--ln);border-radius:2.5mm;padding:2mm 6mm;font-size:12px;color:var(--nv)}.subtot div{display:flex;justify-content:space-between;padding:1.2mm 0}.subtot .disc b{color:var(--or)}.subtot+.totbar{margin-top:2mm}
+.gt.tight{font-size:6.5px}.gt.tight th,.gt.tight td{padding:1mm .3mm}
 .gt{font-size:8px}.gt th{padding:1.4mm 1mm;text-align:center}.gt th:first-child{text-align:left}.gt td{padding:1mm;border-bottom:1px solid var(--ln)}.gt td:first-child{white-space:nowrap;width:40mm}.gt i{display:block;height:3mm;border-radius:1mm}.gt i.am{background:var(--am)}.gt i.or{background:var(--or)}.gt i.tl{background:var(--tl)}.gt i.nv{background:var(--nv)}
 .steps .cd b{font-size:15px}.steps .cd span{font-size:9px}
 .faq p{margin-bottom:1.8mm;font-size:9.5px}.faq b{color:var(--nv)}
