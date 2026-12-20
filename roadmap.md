@@ -51,3 +51,7 @@
 - [x] Verify proposal cover and last page render against user references (14 pages, images load, dd-MM-yyyy dates)
 
 - [x] Replace proposal AEDB branding with PPIB; add eight genuine portfolio photos and category-specific commercial/domestic/agricultural covers. Signed-in saved proposal print verified: all images load, 15 pages without blanks; ten tests pass. Fixed missing local asset rendering with self-contained optimized Hostinger copies and removed a detached datasheet footer page. Hostinger redeployment required.
+
+- [x] Add explicit 100% solar self-use / zero-export savings at the normal energy rate, with shared form/PDF math.
+- [x] Add proposal customer discount, selectable completion duration and optional separately quoted O&M.
+- [x] Verify Qty/Unit visibility and printed savings/discount/timeline/optional services in the browser with simulated requests; 162 tests pass. Live signed-in save not checked because Cloud sign-in is unavailable.

@@ -926,8 +926,8 @@ export default function Proposals() {
                           <TableCell className="text-muted-foreground">{i + 1}</TableCell>
                           <TableCell><Input value={it.brand} onChange={(e) => setItem(i, { brand: e.target.value })} /></TableCell>
                           <TableCell><Input value={it.description} onChange={(e) => setItem(i, { description: e.target.value })} /><ProposalProductDetails item={it} onModelChange={(model) => setItem(i, { model })} onResearch={(key, research) => setForm((f) => ({ ...f, items: f.items.map((entry) => productIdentityKey(entry) === key ? { ...entry, research } : entry) }))} />{it.inventoryId && sheetIds.has(it.inventoryId) && <p className="mt-1 text-[11px] text-primary">Inventory datasheet attached</p>}<ProposalItemDatasheets item={it} onChange={(datasheets) => setItem(i, { datasheets })} /></TableCell>
-                          <TableCell><Input type="number" min={0} value={it.qty || ""} onChange={(e) => setItem(i, { qty: +e.target.value })} /></TableCell>
-                          <TableCell><Input value={it.unit} onChange={(e) => setItem(i, { unit: e.target.value })} /></TableCell>
+                          <TableCell><Input className="w-24" aria-label={`Item ${i + 1} quantity`} type="number" min={0} value={it.qty || ""} onChange={(e) => setItem(i, { qty: +e.target.value })} /></TableCell>
+                          <TableCell><Input className="w-20" aria-label={`Item ${i + 1} unit`} value={it.unit} onChange={(e) => setItem(i, { unit: e.target.value })} /></TableCell>
                           <TableCell>
                             <Input type="number" min={0} placeholder="Rate?" value={it.unitPrice || ""} className={!(it.unitPrice > 0) ? "border-destructive bg-destructive/5" : undefined} onChange={(e) => setItem(i, { unitPrice: +e.target.value, priceSource: +e.target.value > 0 ? "manual" : "missing" })} />
                             {it.priceSource === "inventory" && it.unitPrice > 0 && <p className="mt-1 text-[11px] text-primary">From inventory</p>}
