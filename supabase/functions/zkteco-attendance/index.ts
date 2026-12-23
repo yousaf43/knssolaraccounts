@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { writeAttendanceSheet } from "./sheet.ts";
+import { recoveryCommand, recoveryDue } from "./recovery.ts";
 
 // Local timezone offset used by the biometric device (Pakistan = UTC+5)
 const TZ_OFFSET = "+05:00";
@@ -34,11 +35,13 @@ function parsePunchTime(value: string): { iso: string; date: string } | null {
 
 async function findDevice(apiKey?: string | null, serial?: string | null) {
   if (apiKey) {
-    const { data } = await admin.from("attendance_devices").select("*").eq("api_key", apiKey).maybeSingle();
-    if (data) return data;
+    const { data, error } = await admin.from("attendance_devices").select("*").eq("api_key", apiKey).maybeSingle();
+    if (error) throw new Error(`Device lookup failed: ${error.message}`);
+    return data;
   }
   if (serial) {
-    const { data } = await admin.from("attendance_devices").select("*").eq("serial", serial).maybeSingle();
+    const { data, error } = await admin.from("attendance_devices").select("*").eq("serial", serial).maybeSingle();
+    if (error) throw new Error(`Device lookup failed: ${error.message}`);
     if (data) return data;
   }
   return null;
@@ -64,13 +67,14 @@ async function rebuildDays(
   let days = 0;
   for (const key of touched) {
     const [deviceUserId, date] = key.split("|");
-    const { data: dayPunches } = await admin
+    const { data: dayPunches, error: punchError } = await admin
       .from("attendance_punches")
       .select("punch_time")
       .eq("company_id", companyId)
       .eq("device_user_id", deviceUserId)
       .eq("punch_date", date)
       .order("punch_time", { ascending: true });
+    if (punchError) throw new Error(punchError.message);
     if (!dayPunches || dayPunches.length === 0) continue;
 
     const local = (t: string) =>
@@ -92,7 +96,9 @@ async function rebuildDays(
 
     let query = admin.from("attendance").select("id").eq("company_id", companyId).eq("date", date);
     query = emp?.id ? query.eq("employee_id", emp.id) : query.eq("employee_name", employeeName);
-    const { data: existing } = await query.maybeSingle();
+    // Legacy daily duplicates must not abort a replay before today's punches are rebuilt.
+    const { data: existing, error: lookupError } = await query;
+    if (lookupError) throw new Error(lookupError.message);
 
     const payload = {
       company_id: companyId,
@@ -106,8 +112,10 @@ async function rebuildDays(
       hours,
       notes: "Biometric device",
     };
-    if (existing?.id) await admin.from("attendance").update(payload).eq("id", existing.id);
-    else await admin.from("attendance").insert(payload);
+    const { error: writeError } = existing?.length
+      ? await admin.from("attendance").update(payload).in("id", existing.map(row => row.id))
+      : await admin.from("attendance").insert(payload);
+    if (writeError) throw new Error(writeError.message);
     days++;
   }
   return days;
@@ -221,22 +229,22 @@ const inBackground = (work: Promise<unknown>) => {
   return runtime?.waitUntil ? Promise.resolve() : work;
 };
 
-/**
- * After an outage the machine believes its punches were delivered. When our newest punch is over a day old,
- * ask it (at most hourly) to send its log again from that day; duplicates are ignored on save.
- */
-const lastGapCheck = new Map<string, number>();
+/** Durable recovery claim: edge restarts cannot cause repeated full log requests. */
 async function resendCommand(device: Record<string, unknown>): Promise<string | null> {
   const id = String(device.id);
-  if (!device.company_id || Date.now() - (lastGapCheck.get(id) || 0) < 3600_000) return null;
-  lastGapCheck.set(id, Date.now());
-  const { data } = await admin.from("attendance_punches").select("punch_time")
-    .eq("company_id", device.company_id).order("punch_time", { ascending: false }).limit(1).maybeSingle();
-  const newest = data?.punch_time ? new Date(data.punch_time as string).getTime() : 0;
-  if (Date.now() - newest < 24 * 3600_000) return null;
-  const day = (ms: number) => new Date(ms + 5 * 3600_000).toISOString().slice(0, 10);
-  const start = newest ? day(newest) : "2000-01-01";
-  return `C:${Math.floor(Date.now() / 1000)}:DATA QUERY ATTLOG StartTime=${start} 00:00:00\tEndTime=${day(Date.now() + 24 * 3600_000)} 00:00:00\n`;
+  const now = Date.now();
+  const previous = device.last_log_request_at as string | null;
+  if (!device.company_id || !recoveryDue(previous, device.last_seen_at as string | null, now)) return null;
+  let claim = admin.from("attendance_devices").update({ last_log_request_at: new Date(now).toISOString() }).eq("id", id);
+  claim = previous ? claim.eq("last_log_request_at", previous) : claim.is("last_log_request_at", null);
+  const { data: claimed, error: claimError } = await claim.select("id");
+  if (claimError) throw new Error(claimError.message);
+  if (!claimed?.length) return null;
+  const { data, error } = await admin.from("attendance_punches").select("punch_time")
+    .eq("company_id", device.company_id).eq("device_id", id)
+    .order("punch_time", { ascending: false }).limit(1).maybeSingle();
+  if (error) throw new Error(error.message);
+  return recoveryCommand(data?.punch_time ?? null, now);
 }
 
 /** Copy the day's punches + attendance rows to the user's own database (Hostinger site). Never blocks the device. */
@@ -289,12 +297,12 @@ Deno.serve(async (req) => {
       if (!device && serial) {
         const { data: created } = await admin
           .from("attendance_devices")
-          .insert({
+          .upsert({
             name: `ZKTeco ${serial}`,
             serial,
             api_key: crypto.randomUUID().replace(/-/g, ""),
             last_seen_at: new Date().toISOString(),
-          })
+          }, { onConflict: "serial", ignoreDuplicates: true })
           .select()
           .maybeSingle();
         device = created ?? (await findDevice(null, serial));
@@ -312,7 +320,7 @@ Deno.serve(async (req) => {
       if (path.includes("ping") || path.includes("registry")) return txt("OK");
 
       // Not linked to a company yet — accept the traffic so the machine keeps talking to us.
-      if (!device.company_id) return txt("OK: 0");
+      if (!device.company_id) return txt("Device awaiting company approval", 503);
 
       if (path.includes("cdata") && req.method === "POST") {
         const table = (url.searchParams.get("table") || "ATTLOG").toUpperCase();
@@ -339,7 +347,8 @@ Deno.serve(async (req) => {
 
     // ---- JSON API (helper program / manual upload) ----
     if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
-    const device = await findDevice(apiKey, serial);
+    if (!apiKey) return json({ error: "Device key required" }, 401);
+    const device = await findDevice(apiKey, null);
     if (!device) return json({ error: "Invalid device key" }, 401);
 
     const body = await req.json().catch(() => null);
