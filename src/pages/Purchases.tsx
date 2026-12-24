@@ -20,6 +20,7 @@ import { toast } from "sonner";
 import { useSettings } from "@/contexts/SettingsContext";
 import { useActivityLog } from "@/hooks/useActivityLog";
 import { useTrash } from "@/hooks/useTrash";
+import { DEFAULT_PURCHASE_TAX, purchaseTotals } from "@/lib/purchaseTotals";
 
 function isInDateRange(dateStr: string, range: string, from: string, to: string) {
   if (range === "all") return true;
@@ -86,14 +87,14 @@ export default function Purchases() {
   // PO Form
   const [showPOForm, setShowPOForm] = useState(false);
   const [editingPO, setEditingPO] = useState<PurchaseOrder | null>(null);
-  const [poForm, setPOForm] = useState({ supplier: "", date: today(), deliveryDate: "", status: "pending" as PurchaseOrder["status"], notes: "", tax: 10 });
+  const [poForm, setPOForm] = useState({ supplier: "", date: today(), deliveryDate: "", status: "pending" as PurchaseOrder["status"], notes: "", tax: DEFAULT_PURCHASE_TAX });
   const [poItems, setPOItems] = useState<InvoiceItem[]>([emptyItem()]);
   const [showPOQuickSupplier, setShowPOQuickSupplier] = useState(false);
   const [poQuickSupplier, setPOQuickSupplier] = useState({ name: "", company: "", email: "", phone: "" });
 
   // Bill Form
   const [showBillForm, setShowBillForm] = useState(false);
-  const [billForm, setBillForm] = useState({ supplier: "", date: today(), dueDate: "", status: "pending" as Bill["status"], notes: "", tax: 10 });
+  const [billForm, setBillForm] = useState({ supplier: "", date: today(), dueDate: "", status: "pending" as Bill["status"], notes: "", tax: DEFAULT_PURCHASE_TAX });
   const [billItems, setBillItems] = useState<InvoiceItem[]>([emptyItem()]);
 
   // Payment Form
@@ -259,9 +260,14 @@ export default function Purchases() {
     setItems(updated);
   };
 
-  const calcTotal = (items: InvoiceItem[], tax: number) => {
-    const sub = items.reduce((s, i) => s + i.amount, 0);
-    return sub + sub * (tax / 100);
+  const calcTotal = (items: InvoiceItem[], tax: number) => purchaseTotals(items, tax).total;
+  const renderTotals = (items: InvoiceItem[], taxPercent: number) => {
+    const totals = purchaseTotals(items, taxPercent);
+    return <div className="text-sm space-y-1 min-w-[220px]" aria-label="Purchase totals">
+      <div className="flex justify-between gap-6 text-muted-foreground"><span>Subtotal</span><span>{formatCurrency(totals.subtotal)}</span></div>
+      <div className="flex justify-between gap-6 text-muted-foreground"><span>Tax ({taxPercent}%)</span><span>{formatCurrency(totals.tax)}</span></div>
+      <div className="flex justify-between gap-6 font-semibold border-t pt-1"><span>Total</span><span>{formatCurrency(totals.total)}</span></div>
+    </div>;
   };
 
   const applyPurchaseToInventory = async (items: InvoiceItem[]) => {
@@ -294,7 +300,7 @@ export default function Purchases() {
   // ---- PO CRUD ----
   const openNewPO = () => {
     setEditingPO(null);
-    setPOForm({ supplier: "", date: today(), deliveryDate: "", status: "pending", notes: "", tax: 10 });
+    setPOForm({ supplier: "", date: today(), deliveryDate: "", status: "pending", notes: "", tax: DEFAULT_PURCHASE_TAX });
     setPOItems([emptyItem()]);
     setShowPOForm(true);
   };
@@ -350,7 +356,7 @@ export default function Purchases() {
     setShowPOForm(false);
     setEditingPO(null);
     setPOItems([emptyItem()]);
-    setPOForm({ supplier: "", date: today(), deliveryDate: "", status: "pending", notes: "", tax: 10 });
+    setPOForm({ supplier: "", date: today(), deliveryDate: "", status: "pending", notes: "", tax: DEFAULT_PURCHASE_TAX });
   };
 
   // ---- Bill CRUD ----
@@ -364,7 +370,7 @@ export default function Purchases() {
     setBills(prev => [...prev, newBill]);
     setShowBillForm(false);
     setBillItems([emptyItem()]);
-    setBillForm({ supplier: "", date: today(), dueDate: "", status: "pending", notes: "", tax: 10 });
+    setBillForm({ supplier: "", date: today(), dueDate: "", status: "pending", notes: "", tax: DEFAULT_PURCHASE_TAX });
     await log("create", "bill", newBill.id, num, `Supplier: ${billForm.supplier}, Amount: ${total}`);
     toast.success("Bill created");
   };
@@ -642,7 +648,7 @@ export default function Purchases() {
                 </div>
                 {renderLineItemsEditor(poItems, setPOItems)}
                 <div className="flex justify-between items-center">
-                  <div className="text-sm font-semibold">Total: {formatCurrency(calcTotal(poItems, poForm.tax))}</div>
+                  {renderTotals(poItems, poForm.tax)}
                   <div className="flex gap-3">
                     <Textarea placeholder="Notes (optional)" value={poForm.notes} onChange={e => setPOForm({ ...poForm, notes: e.target.value })} className="w-64 h-16 text-sm" />
                     <div className="flex gap-2 items-end">
@@ -784,7 +790,7 @@ export default function Purchases() {
                 </div>
                 {renderLineItemsEditor(billItems, setBillItems)}
                 <div className="flex justify-between items-center">
-                  <div className="text-sm font-semibold">Total: {formatCurrency(calcTotal(billItems, billForm.tax))}</div>
+                  {renderTotals(billItems, billForm.tax)}
                   <div className="flex gap-3">
                     <Textarea placeholder="Notes (optional)" value={billForm.notes} onChange={e => setBillForm({ ...billForm, notes: e.target.value })} className="w-64 h-16 text-sm" />
                     <div className="flex gap-2 items-end">

@@ -28,6 +28,7 @@ export type InvoiceItem = {
 
 /** Manually entered site / installation details used by the Project P&L voucher */
 export type ProjectMeta = {
+  pinned?: boolean;
   siteRefId?: string;
   completionDate?: string;
   leadTechnician?: string;

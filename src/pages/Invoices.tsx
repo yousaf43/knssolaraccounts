@@ -35,6 +35,9 @@ import { expandStockQty } from "@/lib/stockLines";
 import { CustomerLedgerTab } from "@/components/CustomerLedgerTab";
 import { saveWithRollback } from "@/lib/saveWithRollback";
 import { createCustomerSearch, tokenize } from "@/lib/search";
+import { useMutation } from "@tanstack/react-query";
+import { isInvoicePinned, pinnedInvoicesFirst, saveInvoicePin } from "@/lib/invoicePins";
+import { Pin, PinOff } from "lucide-react";
 
 type LedgerEntry = { id: string; date: string; bank: string; type: "incoming" | "outgoing"; amount: number; description: string; reference: string };
 
@@ -148,6 +151,21 @@ export default function Invoices() {
   const [editOrder, setEditOrder] = useState<SalesOrder | null>(null);
   const [resumeDraft, setResumeDraft] = useState<{ id: string; kind: DraftKind; data: Record<string, unknown> } | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
+  const onlyPinned = searchParams.get("pinned") === "true";
+  const setOnlyPinned = (value: boolean) => setSearchParams(previous => {
+    const next = new URLSearchParams(previous);
+    if (value) next.set("pinned", "true"); else next.delete("pinned");
+    return next;
+  });
+  const pinMutation = useMutation({
+    mutationFn: ({ id, pinned }: { id: string; pinned: boolean }) => saveInvoicePin(id, pinned),
+    onSuccess: (projectMeta, { id, pinned }) => {
+      setInvoices(previous => previous.map(invoice => invoice.id === id ? { ...invoice, projectMeta } : invoice));
+      window.dispatchEvent(new CustomEvent("cb-data-changed", { detail: "invoices" }));
+      toast.success(pinned ? "Invoice pinned" : "Invoice unpinned");
+    },
+    onError: () => toast.error("Could not save invoice pin. Please try again."),
+  });
   const draftParam = searchParams.get("draft");
   const draftHandledRef = useRef<string | null>(null);
   const [isScrolled, setIsScrolled] = useState(false);
@@ -368,6 +386,7 @@ export default function Invoices() {
     const invoiceNumber = normalizeDocument(invoice.number);
     const documentNumber = normalizeDocument(invoice.documentNumber);
     const previousInvoice = invoices.find((i) => i.id === invoice.id);
+    if (previousInvoice) invoice.projectMeta = { ...previousInvoice.projectMeta, ...invoice.projectMeta };
     // Only block duplicates when the number is new or was actually changed —
     // editing an invoice whose number already exists must stay possible.
     const numberChanged = !previousInvoice || normalizeDocument(previousInvoice.number) !== invoiceNumber;
@@ -926,7 +945,7 @@ export default function Invoices() {
   const matchSearchFields = (...fields: string[]) => customerSearch(tokenize(searchQuery), ...fields);
 
   // --- Filtered data ---
-  const filteredInvoices = invoices.filter((i) => !i.isReturn && matchCustomer(i.customer) && isInDateRange(i.date) && matchStatus(i.status) && matchSearchFields(i.number, i.customer, i.notes || "", i.projectName || "", i.documentNumber || ""));
+  const filteredInvoices = pinnedInvoicesFirst(invoices.filter((i) => !i.isReturn && matchCustomer(i.customer) && isInDateRange(i.date) && matchStatus(i.status) && matchSearchFields(i.number, i.customer, i.notes || "", i.projectName || "", i.documentNumber || "")), onlyPinned);
   const filteredSO = salesOrders.filter((s) => matchCustomer(s.customer) && isInDateRange(s.date) && matchStatus(s.status) && matchSearchFields(s.number, s.customer, s.notes || "", s.projectName || ""));
   const filteredReceiptsRaw = receipts.filter((r) => matchCustomer(r.customer) && isInDateRange(r.date) && matchStatus(r.paymentMethod) && matchSearchFields(r.number, r.customer, r.invoiceNumber, r.reference || ""));
   // Group rows that share the same receipt number (bulk allocations) into one display row
@@ -976,10 +995,10 @@ export default function Invoices() {
   const pgAll = usePagination(allSalesData);
 
   // Reset pages when tab or filters change
-  useEffect(() => { pgInvoices.resetPage(); pgSO.resetPage(); pgReceipts.resetPage(); pgQuotations.resetPage(); pgAll.resetPage(); }, [searchQuery, filterCustomer, filterType, filterDateRange, filterStatus, activeTab]);
+  useEffect(() => { pgInvoices.resetPage(); pgSO.resetPage(); pgReceipts.resetPage(); pgQuotations.resetPage(); pgAll.resetPage(); }, [searchQuery, filterCustomer, filterType, filterDateRange, filterStatus, activeTab, onlyPinned]);
 
-  const clearFilters = () => { setSearchQuery(""); setFilterCustomer("all"); setFilterType("all"); setFilterDateRange("all"); setFilterStatus("all"); setCustomDateFrom(""); setCustomDateTo(""); };
-  const hasActiveFilters = searchQuery.trim() !== "" || filterCustomer !== "all" || filterType !== "all" || filterDateRange !== "all" || filterStatus !== "all";
+  const clearFilters = () => { setSearchQuery(""); setFilterCustomer("all"); setFilterType("all"); setFilterDateRange("all"); setFilterStatus("all"); setCustomDateFrom(""); setCustomDateTo(""); setOnlyPinned(false); };
+  const hasActiveFilters = searchQuery.trim() !== "" || filterCustomer !== "all" || filterType !== "all" || filterDateRange !== "all" || filterStatus !== "all" || (activeTab === "invoices" && onlyPinned);
 
   // ========== EARLY RETURNS FOR FORM / PREVIEW VIEWS ==========
   const findCustomerByLabel = (label?: string) => {
@@ -1142,6 +1161,14 @@ export default function Invoices() {
             <DateInput className="w-[140px] h-8 text-sm" value={customDateTo} onChange={(v) => setCustomDateTo(v)} />
           </div>
         </>
+      )}
+      {activeTab === "invoices" && (
+        <div className="flex flex-col gap-1">
+          <span className="text-xs font-medium text-muted-foreground">Pinned</span>
+          <Button variant={onlyPinned ? "default" : "outline"} size="sm" className="h-8" aria-pressed={onlyPinned} onClick={() => setOnlyPinned(!onlyPinned)}>
+            <Pin className="w-3.5 h-3.5 mr-1" />Pinned Invoices ({invoices.filter(i => !i.isReturn && isInvoicePinned(i)).length})
+          </Button>
+        </div>
       )}
       <Button variant="outline" size="sm" className="h-8" onClick={handleExport}>
         <FileDown className="w-3.5 h-3.5 mr-1" />
@@ -1440,8 +1467,8 @@ export default function Invoices() {
                     const isExpanded = expandedInvoice === inv.id;
                     return (
                       <React.Fragment key={inv.id}>
-                        <tr className="border-b last:border-0 hover:bg-muted/30 transition-colors">
-                          <td className="px-4 py-3 font-medium">{inv.number}</td>
+                        <tr className={`border-b last:border-0 hover:bg-muted/30 transition-colors ${isInvoicePinned(inv) ? "bg-primary/5" : ""}`}>
+                          <td className="px-4 py-3 font-medium"><span className="inline-flex items-center gap-1.5">{isInvoicePinned(inv) && <Pin className="w-3.5 h-3.5 text-primary" aria-label="Pinned invoice" />}{inv.number}</span></td>
                           <td className="px-4 py-3 text-muted-foreground text-xs">{inv.documentNumber || "—"}</td>
                           <td className="px-4 py-3">
                             <Popover>
@@ -1513,6 +1540,9 @@ export default function Invoices() {
                           <td className="px-4 py-3 text-center"><Badge className={invoiceStatusStyles[inv.status]}>{inv.status}</Badge></td>
                           <td className="px-4 py-3 text-center">
                             <div className="flex items-center justify-center gap-1">
+                              <Button variant="ghost" size="icon" className="h-8 w-8" title={isInvoicePinned(inv) ? "Unpin invoice" : "Pin invoice"} aria-label={`${isInvoicePinned(inv) ? "Unpin" : "Pin"} ${inv.number}`} disabled={pinMutation.isPending} onClick={() => pinMutation.mutate({ id: inv.id, pinned: !isInvoicePinned(inv) })}>
+                                {isInvoicePinned(inv) ? <PinOff className="w-4 h-4 text-primary" /> : <Pin className="w-4 h-4 text-muted-foreground" />}
+                              </Button>
                               <button className="p-1.5 rounded hover:bg-muted transition-colors" title="View" onClick={() => { setPreviewInvoice(inv); setView("preview"); }}><Eye className="w-4 h-4 text-muted-foreground" /></button>
                               {inv.status !== "approved" && inv.status !== "paid" && (
                                 <button className="p-1.5 rounded hover:bg-success/10 transition-colors" title="Approve — Deduct Stock" onClick={() => handleApproveInvoice(inv)}><CheckCircle className="w-4 h-4 text-success" /></button>

@@ -32,3 +32,5 @@
 - Quotation capacity and executive contact use dedicated nullable/defaulted columns; only capacity is copied into reusable samples, never executive contact. Why: saved exports stay consistent without assigning an old salesperson to a new customer.
 - Daily attendance Sheet is rewritten by zkteco-attendance after each stored punch batch (A:G only, bound company only); failed writes return errors, device serials are unique, and a persisted recovery claim requests overlapping logs on reconnect and hourly even for same-day gaps. Why: prevent duplicate registrations and recover offline punches without polling jobs.
 - Email 2FA uses authenticated send-otp-email and verify-otp functions with a server-side Resend key and the verified K&S sender; never fall back to onboarding@resend.dev for app users. Why: independent hosting must send real codes without exposing the key or falsely reporting owner-only test email as delivered.
+
+- Invoice pins live in existing project_meta JSON and update metadata only under invoice RLS; preserve metadata on edits. Why: persistent company-visible pins must not alter financial or stock fields.
