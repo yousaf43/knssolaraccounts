@@ -402,7 +402,7 @@ export default function Landing() {
             © {new Date().getFullYear()} K&amp;S Solar Energy. All rights reserved.
           </p>
           <p className="text-[10px] text-muted-foreground/70">
-            Design &amp; Developed by <span className="font-medium">Yousuf Enterprises</span>
+            Design &amp; Developed by <a href="https://yousuf.eu.cc" target="_blank" rel="noopener noreferrer" className="font-medium hover:underline">WebsDevelopers</a>
           </p>
         </div>
       </footer>

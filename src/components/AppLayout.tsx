@@ -219,7 +219,7 @@ export function AppLayout() {
             {!activePage && (KEEP_ALIVE_PAGES.some((p) => p.path === currentPath) ? <Navigate to={allowedPages[0]?.path || "/settings"} replace /> : <NotFound />)}
           </main>
           <footer className="shrink-0 border-t border-border/40 bg-transparent py-2 text-center text-[10px] text-muted-foreground/60">
-            Design & Developed by <span className="font-medium text-muted-foreground/80">Yousuf Enterprises</span>
+            Design & Developed by <a href="https://yousuf.eu.cc" target="_blank" rel="noopener noreferrer" className="font-medium text-muted-foreground/80 hover:underline">WebsDevelopers</a>
           </footer>
         </div>
         </div>
