@@ -9,7 +9,6 @@ export const MENU_OPTIONS: { url: string; title: string; roles: MenuRole[] }[] =
   { url: "/purchases", title: "Purchases", roles: ["admin", "accountant"] },
   { url: "/expenses", title: "Expenses", roles: ["admin", "accountant"] },
   { url: "/inventory", title: "Inventory", roles: ["admin", "accountant"] },
-  { url: "/store-inventory", title: "Store Inventory", roles: ["admin", "accountant"] },
   { url: "/accounts", title: "Accounts", roles: ["admin", "accountant"] },
   { url: "/assets", title: "Assets", roles: ["admin", "accountant"] },
   { url: "/hr", title: "HR", roles: ["admin", "accountant"] },

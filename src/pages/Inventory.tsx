@@ -156,40 +156,7 @@ export default function Inventory() {
     await upsert(item);
     await log(editing ? "edit" : "create", "inventory", item.id, item.name, `SKU: ${item.sku}, Qty: ${item.qty}`);
 
-    // Auto-mirror to Store Inventory on CREATE only (skip if a store copy already exists by sku or name)
-    if (!editing) {
-      const skuNorm = item.sku.trim().toLowerCase();
-      const nameNorm = item.name.trim().toLowerCase();
-      const existingStore = inventoryAll.find(
-        (i) => (i.location || "main") === "store" &&
-          ((i.sku && i.sku.trim().toLowerCase() === skuNorm) ||
-            i.name.trim().toLowerCase() === nameNorm)
-      );
-      if (!existingStore) {
-        // Map bundle sub-items (main ids) to store equivalents where available
-        const mappedBundle = (item.bundleItems || []).map((bi) => {
-          const mainSub = inventoryAll.find((i) => i.id === bi.itemId);
-          if (!mainSub) return bi;
-          const storeSub = inventoryAll.find(
-            (i) => (i.location || "main") === "store" &&
-              ((i.sku && mainSub.sku && i.sku.trim().toLowerCase() === mainSub.sku.trim().toLowerCase()) ||
-                i.name.trim().toLowerCase() === mainSub.name.trim().toLowerCase())
-          );
-          return storeSub ? { ...bi, itemId: storeSub.id } : bi;
-        });
-        const storeItem: InventoryItem = {
-          ...item,
-          id: crypto.randomUUID(),
-          location: "store",
-          qty: 0,
-          price: 0, costPrice: 0, salePrice: 0, saleDiscount: 0, purchaseDiscount: 0,
-          bundleItems: mappedBundle,
-        };
-        await upsert(storeItem);
-      }
-    }
-
-    toast.success(editing ? "Item updated" : "Item added (also mirrored to Store Inventory)");
+    toast.success(editing ? "Item updated" : "Item added");
     setShowForm(false);
   };
 
@@ -198,21 +165,6 @@ export default function Inventory() {
     if (item) {
       await moveToTrash("inventory", id, item);
       await log("delete", "inventory", id, item.name, `SKU: ${item.sku}`);
-
-      // Cascade: also remove matching Store Inventory mirror (by SKU or name)
-      const skuNorm = (item.sku || "").trim().toLowerCase();
-      const nameNorm = item.name.trim().toLowerCase();
-      const storeMirrors = inventoryAll.filter(
-        (i) =>
-          (i.location || "main") === "store" &&
-          i.id !== id &&
-          ((skuNorm && i.sku && i.sku.trim().toLowerCase() === skuNorm) ||
-            i.name.trim().toLowerCase() === nameNorm)
-      );
-      for (const mirror of storeMirrors) {
-        await moveToTrash("inventory", mirror.id, mirror);
-        await remove(mirror.id);
-      }
     }
     await remove(id);
     toast.success("Item deleted");
@@ -327,7 +279,7 @@ export default function Inventory() {
   };
 
   const handleUpdateInventory = async (updater: (prev: InventoryItem[]) => InventoryItem[]) => {
-    const updatedMain = updater(inventory).map((i) => ({ ...i, location: (i.location || "main") as "main" | "store" }));
+    const updatedMain = updater(inventory).map((i) => ({ ...i, location: (i.location || "main") as "main" }));
     // Diff against current main inventory and upsert only changed items.
     // Avoids the destructive replaceAll (delete-all-then-insert) which can lose rows on partial failure.
     const prevById = new Map(inventory.map((i) => [i.id, i]));

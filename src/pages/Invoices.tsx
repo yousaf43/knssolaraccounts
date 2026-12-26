@@ -34,6 +34,7 @@ import { isStockTrackedItem, oldBalanceAmount } from "@/lib/oldBalance";
 import { expandStockQty } from "@/lib/stockLines";
 import { CustomerLedgerTab } from "@/components/CustomerLedgerTab";
 import { saveWithRollback } from "@/lib/saveWithRollback";
+import { invoiceFromSalesOrder } from "@/lib/salesOrderInvoice";
 import { createCustomerSearch, tokenize } from "@/lib/search";
 import { useMutation } from "@tanstack/react-query";
 import { isInvoicePinned, pinnedInvoicesFirst, saveInvoicePin } from "@/lib/invoicePins";
@@ -111,16 +112,12 @@ export default function Invoices() {
   const { moveToTrash } = useTrash();
   const { data: invoices, upsert: upsertInvoice, remove: removeInvoice, setData: setInvoices } = useInvoicesCloud();
   const { data: salesOrdersAll, upsert: upsertSalesOrder, remove: removeSalesOrder, setData: setSalesOrders } = useSalesOrdersCloud();
-  // Sales Orders tab shows both main SOs and those moved to Store (read-only, status shown as "Moved to Store").
-  const salesOrders = useMemo<SalesOrder[]>(() => salesOrdersAll.filter((s: SalesOrder) => {
-    const loc = s.location || "main";
-    return loc === "main" || loc === "store";
-  }), [salesOrdersAll]);
+  // Sales Orders tab shows every order that is not in Project Completed.
+  const salesOrders = useMemo<SalesOrder[]>(() => salesOrdersAll.filter((s: SalesOrder) => s.location !== "completed"), [salesOrdersAll]);
   const { data: receipts, upsert: upsertReceipt, remove: removeReceipt, setData: setReceipts } = useReceiptsCloud();
   const { data: customers, upsert: upsertCustomer, setData: setCustomers } = useCustomersCloud();
   const { data: inventory, upsert: upsertInventory, setData: setInventory } = useInventoryCloud();
   // Sale documents (Invoice/Quotation/SalesOrder) are linked ONLY to Main Inventory.
-  // Store Inventory items must not appear in the product picker.
   // Also dedupe by SKU/uniqueCode/name so legacy duplicate records don't leak into the picker.
   const mainInventory = useMemo(() => {
     const mainOnly = inventory.filter((i: any) => (i.location || "main") === "main");
@@ -673,26 +670,18 @@ export default function Invoices() {
 
   // Approve Sales Order → Convert to Invoice + Deduct Inventory
   const handleApproveSO = async (so: SalesOrder) => {
-    const newInvoice: Invoice = {
-      id: crypto.randomUUID(),
-      number: nextDocNumber("INV", invoices.map(i => i.number)),
-      projectName: so.projectName,
-      customer: so.customer,
-      date: new Date().toISOString().split("T")[0],
-      dueDate: so.deliveryDate,
-      amount: so.amount,
-      status: "pending",
-      items: so.items,
-      notes: so.notes ? `From ${so.number}. ${so.notes}` : `Converted from ${so.number}`,
-      tax: so.tax,
-    };
-    await upsertInvoice(newInvoice);
-    for (const item of so.items) {
-      if (item.inventoryItemId) {
-        const invItem = inventory.find((inv) => inv.id === item.inventoryItemId);
-        if (invItem && isStockTrackedItem(invItem)) await upsertInventory({ ...invItem, qty: invItem.qty - item.qty });
-      }
+    // Stock leaves during conversion, so the invoice is saved as approved (never deducted twice).
+    const newInvoice = invoiceFromSalesOrder(so, nextDocNumber("INV", invoices.map(i => i.number)), new Date().toISOString().split("T")[0]);
+    const stockChanges: { apply: () => Promise<void>; undo: () => Promise<void> }[] = [];
+    for (const [itemId, qty] of expandStockQty(so.items, inventory)) {
+      const invItem = inventory.find((inv) => inv.id === itemId);
+      if (!invItem) continue;
+      stockChanges.push({
+        apply: () => upsertInventory({ ...invItem, qty: invItem.qty - qty }),
+        undo: () => upsertInventory(invItem),
+      });
     }
+    await saveWithRollback(stockChanges, () => upsertInvoice(newInvoice));
     if (so.advancePayment && so.advancePayment > 0) {
       const newReceipt: Receipt = {
         id: crypto.randomUUID(),
@@ -1410,22 +1399,14 @@ export default function Invoices() {
                       <td className="px-4 py-3 text-muted-foreground">{formatDate(so.deliveryDate)}</td>
                       <td className="px-4 py-3 text-right font-semibold">{formatCurrency(so.amount)}</td>
                       <td className="px-4 py-3 text-center">
-                        {(so.location || "main") === "store"
-                          ? <Badge className="bg-amber-100 text-amber-800 border-0">Moved to Store</Badge>
-                          : <Badge className={soStatusStyles[so.status]}>{so.status}</Badge>}
+                        <Badge className={soStatusStyles[so.status]}>{so.status}</Badge>
                       </td>
                       <td className="px-4 py-3 text-center">
                         <div className="flex items-center justify-center gap-1">
                           <button className="p-1.5 rounded hover:bg-primary/10 transition-colors" title="Print with Prices" onClick={() => { setPreviewSO({ order: so, showPrices: true }); setView("so-preview"); }}><Printer className="w-4 h-4 text-primary" /></button>
                           <button className="p-1.5 rounded hover:bg-muted transition-colors" title="Delivery Challan (no prices)" onClick={() => { setPreviewSO({ order: so, showPrices: false }); setView("so-preview"); }}><Eye className="w-4 h-4 text-muted-foreground" /></button>
-                          {(so.location || "main") === "store" ? (
-                            <span className="text-[11px] text-muted-foreground px-2" title="This order is in Store Sale Orders. Edit it from the Store tab.">Locked</span>
-                          ) : (
-                            <>
-                              <button className="p-1.5 rounded hover:bg-muted transition-colors" title="Edit" onClick={() => { setEditOrder(so); setView("form"); }}><Edit className="w-4 h-4 text-muted-foreground" /></button>
-                              <button className="p-1.5 rounded hover:bg-primary/10 transition-colors" title="Move to Store Sale Orders" onClick={async () => { await upsertSalesOrder({ ...so, location: "store" }); toast.success(`${so.number} moved to Store Sale Orders`); }}><ArrowLeftRight className="w-4 h-4 text-primary" /></button>
-                            </>
-                          )}
+                          <button className="p-1.5 rounded hover:bg-muted transition-colors" title="Edit" onClick={() => { setEditOrder(so); setView("form"); }}><Edit className="w-4 h-4 text-muted-foreground" /></button>
+                          <button className="p-1.5 rounded hover:bg-primary/10 transition-colors" title="Move to Project Completed" onClick={async () => { await upsertSalesOrder({ ...so, location: "completed" }); toast.success(`${so.number} moved to Project Completed`); }}><CheckCircle2 className="w-4 h-4 text-primary" /></button>
                           <ConfirmDeleteDialog onConfirm={() => handleDeleteSO(so.id)} title="Delete Sales Order?" description={`Delete sales order ${so.number}?`} />
                         </div>
                       </td>
@@ -1820,7 +1801,7 @@ export default function Invoices() {
             <AlertDialogTitle>Convert to Invoice?</AlertDialogTitle>
             <AlertDialogDescription>
               Are you sure you want to approve <strong>{confirmApproveSO?.number}</strong> and convert it to an Invoice? 
-              This will deduct inventory stock and create a new invoice for <strong>{confirmApproveSO?.customer}</strong>.
+              This will deduct inventory stock once and create an approved invoice for <strong>{confirmApproveSO?.customer}</strong>.
               {confirmApproveSO?.advancePayment && confirmApproveSO.advancePayment > 0 && (
                 <> A receipt of <strong>{formatCurrency(confirmApproveSO.advancePayment)}</strong> (advance payment) will also be created.</>
               )}

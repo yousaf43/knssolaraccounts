@@ -31,7 +31,7 @@ export const NEXIA_TOOL_DECLARATIONS = [
 const PAGE_ALIASES: Record<string, string> = {
   dashboard: "/", home: "/", invoice: "/invoices", invoices: "/invoices", sales: "/invoices", quotation: "/invoices", quotations: "/invoices",
   proposal: "/proposals", proposals: "/proposals", customer: "/customers", customers: "/customers", purchase: "/purchases", purchases: "/purchases",
-  expense: "/expenses", expenses: "/expenses", inventory: "/inventory", stock: "/inventory", "store inventory": "/store-inventory", store: "/store-inventory",
+  expense: "/expenses", expenses: "/expenses", inventory: "/inventory", stock: "/inventory",
   account: "/accounts", accounts: "/accounts", bank: "/accounts", asset: "/assets", assets: "/assets", hr: "/hr", attendance: "/hr", salary: "/hr",
   "human resource": "/hr", report: "/reports", reports: "/reports", warranty: "/warranties", warranties: "/warranties", "solar washing": "/solar-washing",
   washing: "/solar-washing", complaints: "/solar-washing", draft: "/drafts", drafts: "/drafts", "activity logs": "/activity-logs", trash: "/trash", settings: "/settings",

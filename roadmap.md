@@ -58,3 +58,5 @@
 - [x] Add explicit 100% solar self-use / zero-export savings at the normal energy rate, with shared form/PDF math.
 - [x] Add proposal customer discount, selectable completion duration and optional separately quoted O&M.
 - [x] Verify Qty/Unit visibility and printed savings/discount/timeline/optional services in the browser with simulated requests; 162 tests pass. Live signed-in save not checked because Cloud sign-in is unavailable.
+
+- [x] Remove Store Inventory (page, menu, purchase/inventory mirroring, store sale orders); sales-order conversion deducts once and saves an approved invoice.

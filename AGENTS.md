@@ -34,3 +34,5 @@
 - Email 2FA uses authenticated send-otp-email and verify-otp functions with a server-side Resend key and the verified K&S sender; never fall back to onboarding@resend.dev for app users. Why: independent hosting must send real codes without exposing the key or falsely reporting owner-only test email as delivered.
 
 - Invoice pins live in existing project_meta JSON and update metadata only under invoice RLS; preserve metadata on edits. Why: persistent company-visible pins must not alter financial or stock fields.
+- Stock exists only in Main Inventory: no page or save path may create or update a second-location inventory row. Why: mirrored store copies double-counted purchases and broke invoice deductions.
+- Sales-order conversion builds its invoice with invoiceFromSalesOrder (already approved) and deducts stock in the same step. Why: a pending copy let Approve deduct the same stock again.

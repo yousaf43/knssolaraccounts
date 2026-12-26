@@ -282,18 +282,6 @@ export default function Purchases() {
         ...main,
         qty: (main.qty || 0) + addQty,
       } as InventoryItem);
-
-      // Mirror qty to store inventory (match by uniqueCode/sku/name)
-      const key = (main.uniqueCode || main.sku || main.name).trim().toLowerCase();
-      const storeMirror = inventoryAll.find(i => (i.location === "store") && (
-        (i.uniqueCode || i.sku || i.name).trim().toLowerCase() === key
-      ));
-      if (storeMirror) {
-        await upsertInventory({
-          ...storeMirror,
-          qty: (storeMirror.qty || 0) + addQty,
-        } as InventoryItem);
-      }
     }
   };
 
