@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 export const isInvoicePinned = (invoice: Invoice) => invoice.projectMeta?.pinned === true;
 
 export function pinnedInvoicesFirst(invoices: Invoice[], onlyPinned = false): Invoice[] {
-  return invoices.filter(i => !onlyPinned || isInvoicePinned(i))
+  return invoices.filter(i => isInvoicePinned(i) === onlyPinned)
     .sort((a, b) => Number(isInvoicePinned(b)) - Number(isInvoicePinned(a)));
 }
 

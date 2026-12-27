@@ -15,6 +15,8 @@ export type InvoiceItem = {
   rate: number;
   amount: number;
   inventoryItemId?: string;
+  /** PO-only persisted stock contribution; absent on legacy orders saved with immediate stock addition. */
+  purchaseStockQty?: number;
   discount?: number;
   bundleItemPrices?: { itemId: string; price: number; qty?: number }[];
   /** Title of an ad-hoc (on-the-spot) bundle line, shown in the Product column */

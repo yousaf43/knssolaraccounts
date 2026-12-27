@@ -21,6 +21,8 @@ import { useSettings } from "@/contexts/SettingsContext";
 import { useActivityLog } from "@/hooks/useActivityLog";
 import { useTrash } from "@/hooks/useTrash";
 import { DEFAULT_PURCHASE_TAX, purchaseTotals } from "@/lib/purchaseTotals";
+import { purchaseStockChange } from "@/lib/purchaseStock";
+import { saveWithRollback } from "@/lib/saveWithRollback";
 
 function isInDateRange(dateStr: string, range: string, from: string, to: string) {
   if (range === "all") return true;
@@ -86,6 +88,8 @@ export default function Purchases() {
 
   // PO Form
   const [showPOForm, setShowPOForm] = useState(false);
+  const poSaveLock = useRef(false);
+  const [savingPO, setSavingPO] = useState(false);
   const [editingPO, setEditingPO] = useState<PurchaseOrder | null>(null);
   const [poForm, setPOForm] = useState({ supplier: "", date: today(), deliveryDate: "", status: "pending" as PurchaseOrder["status"], notes: "", tax: DEFAULT_PURCHASE_TAX });
   const [poItems, setPOItems] = useState<InvoiceItem[]>([emptyItem()]);
@@ -270,21 +274,6 @@ export default function Purchases() {
     </div>;
   };
 
-  const applyPurchaseToInventory = async (items: InvoiceItem[]) => {
-    // Only quantity is updated on PO save. Cost/Sale prices stay user-controlled in Inventory.
-    for (const it of items) {
-      if (!it.inventoryItemId || !it.qty) continue;
-      const main = inventoryAll.find(i => i.id === it.inventoryItemId);
-      if (!main) continue;
-      const addQty = it.qty; // may be negative on edits that reduce qty
-
-      await upsertInventory({
-        ...main,
-        qty: (main.qty || 0) + addQty,
-      } as InventoryItem);
-    }
-  };
-
   // ---- PO CRUD ----
   const openNewPO = () => {
     setEditingPO(null);
@@ -308,43 +297,39 @@ export default function Purchases() {
 
   const handleSavePO = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!poForm.supplier) return;
-    const total = calcTotal(poItems, poForm.tax);
-    if (editingPO) {
-      // Compute qty diff per inventory item and apply to stock
-      const oldMap = new Map<string, number>();
-      (editingPO.items || []).forEach(it => {
-        if (it.inventoryItemId) oldMap.set(it.inventoryItemId, (oldMap.get(it.inventoryItemId) || 0) + (it.qty || 0));
+    if (!poForm.supplier || poSaveLock.current) return;
+    poSaveLock.current = true;
+    setSavingPO(true);
+    try {
+      const stock = purchaseStockChange(editingPO, poItems, poForm.status);
+      const po: PurchaseOrder = {
+        ...(editingPO || {}), id: editingPO?.id || crypto.randomUUID(),
+        number: editingPO?.number || `PO-${String(purchaseOrders.length + 1).padStart(3, "0")}`,
+        ...poForm, amount: calcTotal(poItems, poForm.tax), items: stock.items,
+      };
+      const changes = stock.changes.map(item => {
+        const main = inventoryAll.find(i => i.id === item.inventoryItemId && (i.location || "main") === "main");
+        if (!main) throw new Error("A linked product is missing from Main Inventory. Select the product again before saving.");
+        const qty = (main.qty || 0) + item.qty;
+        if (qty < 0) throw new Error("This change would make stock negative. Check inventory before changing this PO.");
+        return {
+          apply: async () => { await upsertInventory({ ...main, qty }); },
+          undo: async () => { await upsertInventory(main); },
+        };
       });
-      const newMap = new Map<string, number>();
-      poItems.forEach(it => {
-        if (it.inventoryItemId) newMap.set(it.inventoryItemId, (newMap.get(it.inventoryItemId) || 0) + (it.qty || 0));
-      });
-      const diffItems: InvoiceItem[] = [];
-      const ids = new Set([...oldMap.keys(), ...newMap.keys()]);
-      ids.forEach(id => {
-        const diff = (newMap.get(id) || 0) - (oldMap.get(id) || 0);
-        if (diff !== 0) diffItems.push({ description: "", qty: diff, rate: 0, amount: 0, inventoryItemId: id });
-      });
-      const updated: PurchaseOrder = { ...editingPO, supplier: poForm.supplier, date: poForm.date, deliveryDate: poForm.deliveryDate, amount: total, status: poForm.status, items: poItems, notes: poForm.notes, tax: poForm.tax };
-      upsertPO(updated);
-      setPurchaseOrders(prev => prev.map(p => p.id === updated.id ? updated : p));
-      if (diffItems.length) await applyPurchaseToInventory(diffItems);
-      await log("update", "purchase_order", updated.id, updated.number, `Supplier: ${poForm.supplier}, Amount: ${total}`);
-      toast.success("Purchase Order updated");
-    } else {
-      const num = `PO-${String(purchaseOrders.length + 1).padStart(3, "0")}`;
-      const newPO = { id: crypto.randomUUID(), number: num, supplier: poForm.supplier, date: poForm.date, deliveryDate: poForm.deliveryDate, amount: total, status: poForm.status, items: poItems, notes: poForm.notes, tax: poForm.tax };
-      upsertPO(newPO);
-      setPurchaseOrders(prev => [...prev, newPO]);
-      await applyPurchaseToInventory(poItems);
-      await log("create", "purchase_order", newPO.id, num, `Supplier: ${poForm.supplier}, Amount: ${total}`);
-      toast.success("Purchase Order created");
+      await saveWithRollback(changes, async () => { await upsertPO(po); });
+      await log(editingPO ? "update" : "create", "purchase_order", po.id, po.number, `Supplier: ${po.supplier}, Amount: ${po.amount}`);
+      toast.success(editingPO ? "Purchase Order updated" : "Purchase Order created");
+      setShowPOForm(false);
+      setEditingPO(null);
+      setPOItems([emptyItem()]);
+      setPOForm({ supplier: "", date: today(), deliveryDate: "", status: "pending", notes: "", tax: DEFAULT_PURCHASE_TAX });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Purchase Order could not be saved");
+    } finally {
+      poSaveLock.current = false;
+      setSavingPO(false);
     }
-    setShowPOForm(false);
-    setEditingPO(null);
-    setPOItems([emptyItem()]);
-    setPOForm({ supplier: "", date: today(), deliveryDate: "", status: "pending", notes: "", tax: DEFAULT_PURCHASE_TAX });
   };
 
   // ---- Bill CRUD ----
@@ -449,7 +434,7 @@ export default function Purchases() {
           <SelectTrigger className="w-32 h-8 text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All</SelectItem>
-            {allStatuses.map(s => <SelectItem key={s} value={s} className="capitalize">{s}</SelectItem>)}
+            {allStatuses.map(s => <SelectItem key={s} value={s} className="capitalize">{s === "confirmed" ? "Approved" : s}</SelectItem>)}
           </SelectContent>
         </Select>
       </div>
@@ -626,7 +611,7 @@ export default function Purchases() {
                       <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="pending">Pending</SelectItem>
-                        <SelectItem value="confirmed">Confirmed</SelectItem>
+                        <SelectItem value="confirmed">Approved</SelectItem>
                         <SelectItem value="received">Received</SelectItem>
                         <SelectItem value="cancelled">Cancelled</SelectItem>
                       </SelectContent>
@@ -634,6 +619,7 @@ export default function Purchases() {
                   </div>
                   <div><Label>Tax %</Label><Input type="number" value={poForm.tax} onChange={e => setPOForm({ ...poForm, tax: parseFloat(e.target.value) || 0 })} className="mt-1" min={0} /></div>
                 </div>
+                <p className="text-sm text-muted-foreground">Stock is added only when the PO is Approved or Received. Pending orders do not add stock.</p>
                 {renderLineItemsEditor(poItems, setPOItems)}
                 <div className="flex justify-between items-center">
                   {renderTotals(poItems, poForm.tax)}
@@ -641,7 +627,7 @@ export default function Purchases() {
                     <Textarea placeholder="Notes (optional)" value={poForm.notes} onChange={e => setPOForm({ ...poForm, notes: e.target.value })} className="w-64 h-16 text-sm" />
                     <div className="flex gap-2 items-end">
                       <Button type="button" variant="outline" onClick={() => { setShowPOForm(false); setEditingPO(null); }}>Cancel</Button>
-                      <Button type="submit">{editingPO ? "Update PO" : "Create PO"}</Button>
+                      <Button type="submit" disabled={savingPO}>{savingPO ? "Saving…" : editingPO ? "Update PO" : "Create PO"}</Button>
                     </div>
                   </div>
                 </div>
@@ -724,7 +710,7 @@ export default function Purchases() {
                     <td className="px-4 py-3">{formatDate(p.deliveryDate)}</td>
                     <td className="px-4 py-3 text-right">{(p.items || []).reduce((s, it) => s + (Number(it.qty) || 0), 0)}</td>
                     <td className="px-4 py-3 text-right">{formatCurrency(p.amount)}</td>
-                    <td className="px-4 py-3 text-center"><span className={`px-2 py-1 rounded-full text-xs font-medium ${statusColors[p.status]}`}>{p.status}</span></td>
+                    <td className="px-4 py-3 text-center"><span className={`px-2 py-1 rounded-full text-xs font-medium ${statusColors[p.status]}`}>{p.status === "confirmed" ? "Approved" : p.status}</span></td>
                     <td className="px-4 py-3 text-center">
                       <div className="inline-flex items-center gap-1">
                         <Button variant="ghost" size="icon" className="h-7 w-7" title="Edit" onClick={() => openEditPO(p)}>
@@ -930,7 +916,7 @@ export default function Purchases() {
                     <td className="px-4 py-3 font-medium">{"number" in p ? p.number : ""}</td>
                     <td className="px-4 py-3">{p.supplier}</td>
                     <td className="px-4 py-3 text-right">{formatCurrency(p.amount)}</td>
-                    <td className="px-4 py-3 text-center">{"status" in p && <span className={`px-2 py-1 rounded-full text-xs font-medium ${statusColors[p.status] || ""}`}>{p.status}</span>}</td>
+                    <td className="px-4 py-3 text-center">{"status" in p && <span className={`px-2 py-1 rounded-full text-xs font-medium ${statusColors[p.status] || ""}`}>{p.status === "confirmed" ? "Approved" : p.status}</span>}</td>
                   </tr>
                 ))}
                 {allPurchasesData.length === 0 && <tr><td colSpan={6} className="text-center py-8 text-muted-foreground">No records found.</td></tr>}

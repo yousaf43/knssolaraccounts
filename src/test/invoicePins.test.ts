@@ -7,9 +7,9 @@ import { isInvoicePinned, pinMetadata, pinnedInvoicesFirst, saveInvoicePin } fro
 const invoice = (id: string, pinned?: boolean) => ({ id, number: id, projectMeta: { pinned } } as Invoice);
 describe("Invoice pins", () => {
   beforeEach(() => from.mockReset());
-  it("keeps pins first without changing the order within either group", () => {
+  it("excludes pins from the normal list without changing its order", () => {
     const invoices = [invoice("new"), invoice("old-pin", true), invoice("other"), invoice("second-pin", true)];
-    expect(pinnedInvoicesFirst(invoices).map(i => i.id)).toEqual(["old-pin", "second-pin", "new", "other"]);
+    expect(pinnedInvoicesFirst(invoices).map(i => i.id)).toEqual(["new", "other"]);
     expect(invoices[0].id).toBe("new");
   });
   it("shows only pinned invoices in the pinned view", () => {
@@ -19,6 +19,7 @@ describe("Invoice pins", () => {
     const unpinned = { ...invoice("pin", true), projectMeta: pinMetadata({ pinned: true }, false) };
     expect(isInvoicePinned(unpinned)).toBe(false);
     expect(pinnedInvoicesFirst([unpinned], true)).toEqual([]);
+    expect(pinnedInvoicesFirst([unpinned]).map(i => i.id)).toEqual(["pin"]);
   });
   it("preserves unrelated metadata when saving and changes no financial fields", async () => {
     const read = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), single: vi.fn().mockResolvedValue({ data: { project_meta: { siteRefId: "REF", civilWork: 900 } } }) };
