@@ -16,7 +16,7 @@ export type CNICSaleRow = {
   products: CNICProductSale[];
 };
 export type CNICProductFilter = "all" | "itel" | "solar-panels" | "itel-solar";
-export type CNICProductSale = { name: string; qty: number; netSales: number; tax: number; total: number };
+export type CNICProductSale = { inventoryItemId?: string; name: string; qty: number; netSales: number; tax: number; total: number };
 
 export function matchesCNICProduct(name: string, item: InventoryItem | undefined, filter: CNICProductFilter) {
   if (filter === "all") return true;
@@ -95,7 +95,7 @@ export function buildCNICSalesReport(invoices: Invoice[], customers: Customer[],
     const products = selected.map(line => {
       const net = basis ? netSales * Math.abs(line.amount) / basis : 0;
       const tax = net * rate / 100;
-      return { name: line.name, qty: (invoice.isReturn || total < 0) ? -Math.abs(line.qty) : line.qty, netSales: net, tax, total: net + tax };
+      return { inventoryItemId: line.item?.id, name: line.name, qty: (invoice.isReturn || total < 0) ? -Math.abs(line.qty) : line.qty, netSales: net, tax, total: net + tax };
     });
     const filteredNet = options.productFilter && options.productFilter !== "all" ? products.reduce((sum, p) => sum + p.netSales, 0) : netSales;
     const filteredTotal = options.productFilter && options.productFilter !== "all" ? products.reduce((sum, p) => sum + p.total, 0) : total;

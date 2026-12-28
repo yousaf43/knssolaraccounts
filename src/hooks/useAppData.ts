@@ -39,7 +39,7 @@ const supplierToDb = (s: Supplier, userId: string) => ({
 });
 
 // Inventory
-const inventoryFromDb = (r: Record<string, unknown>): InventoryItem => ({
+export const inventoryFromDb = (r: Record<string, unknown>): InventoryItem => ({
   id: r.id as string, name: r.name as string, sku: (r.sku as string) || "",
   model: (r.model as string) || "", uniqueCode: (r.unique_code as string) || "",
   qty: Number(r.qty) || 0, reorderLevel: Number(r.reorder_level) || 5,
@@ -63,7 +63,7 @@ const inventoryToDb = (i: InventoryItem, userId: string) => ({
 });
 
 // Invoice
-const invoiceFromDb = (r: Record<string, unknown>): Invoice => ({
+export const invoiceFromDb = (r: Record<string, unknown>): Invoice => ({
   id: r.id as string, number: (r.number as string) || "",
   documentNumber: (r.document_number as string) || undefined,
   projectName: (r.project_name as string) || undefined,

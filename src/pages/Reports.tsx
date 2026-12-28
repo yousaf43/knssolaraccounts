@@ -1,7 +1,9 @@
 import { useState, useMemo, useCallback, useRef, useEffect, Fragment } from "react";
 import { BankReconciliationReport } from "@/components/reports/BankReconciliationReport";
+import { CustomerSalesDetail } from "@/components/reports/CustomerSalesDetail";
 import { CNICSalesReport } from "@/components/reports/CNICSalesReport";
 import { GoogleSheetSync } from "@/components/reports/GoogleSheetSync";
+import { useCustomerSalesDetailData } from "@/hooks/useCustomerSalesDetailData";
 import { useSortableTables } from "@/hooks/useSortableTables";
 import { Star, ArrowLeft, Download, FileText, CalendarIcon, Filter, ChevronDown, ChevronRight } from "lucide-react";
 import { format } from "date-fns";
@@ -56,6 +58,7 @@ const allReports: Report[] = [
   // General Reports - Sales
   { code: "028", title: "Sale Invoices/Credits (By Date)", category: "Sales", section: "general" },
   { code: "029", title: "Sale Invoices/Credits (By Customer)", category: "Sales", section: "general" },
+  { code: "030", title: "Customer Wise Sales Detail", category: "Sales", section: "general" },
   { code: "034", title: "Customer Statement", category: "Sales", section: "general" },
   { code: "037", title: "Unpaid Sale Invoices/Credits (By Customer)", category: "Sales", section: "general" },
   { code: "038", title: "Discount Report (By Customer)", category: "Sales", section: "general" },
@@ -1992,6 +1995,8 @@ function ReportDetail({ report, onBack, monthlySales, kpiData, expenseBreakdown,
   ledger: LedgerEntry[];
   updateInvoice: (invoice: Invoice) => Promise<unknown>;
 }) {
+  const salesDetailData = useCustomerSalesDetailData(report.code === "030");
+  const salesDetailUnavailable = report.code === "030" && (!salesDetailData.data || salesDetailData.isFetching || !!salesDetailData.error);
   const { formatCurrency, settings, formatDate } = useSettings();
   const companyName = settings?.companyName || "K&S Solar Energy";
   const matchCustomerTokens = useMemo(() => createCustomerSearch(customers), [customers]);
@@ -2259,12 +2264,12 @@ function ReportDetail({ report, onBack, monthlySales, kpiData, expenseBreakdown,
         )}
         <div className="ml-auto flex items-center gap-2 flex-wrap max-w-full">
           {["037", "085"].includes(report.code) && <GoogleSheetSync />}
-          <Button variant="outline" size="sm" className="text-xs gap-1.5" onClick={() => {
+          <Button disabled={salesDetailUnavailable} variant="outline" size="sm" className="text-xs gap-1.5" onClick={() => {
             if (!exportVisibleTableCSV(report, dateRange)) exportCSV(report, filteredData, dateRange);
           }}>
             <Download className="w-3.5 h-3.5" /> CSV
           </Button>
-          <Button variant="outline" size="sm" className="text-xs gap-1.5" onClick={() => {
+          <Button disabled={salesDetailUnavailable} variant="outline" size="sm" className="text-xs gap-1.5" onClick={() => {
             const tableEl = document.getElementById("report-print-table");
             const reconEl = document.getElementById("report-reconciliation-panel");
             const noteEl = document.getElementById("report-outstanding-note");
@@ -2275,7 +2280,7 @@ function ReportDetail({ report, onBack, monthlySales, kpiData, expenseBreakdown,
           }}>
             <FileText className="w-3.5 h-3.5" /> PDF
           </Button>
-          <Button variant="outline" size="sm" className="text-xs gap-1.5" onClick={() => {
+          <Button disabled={salesDetailUnavailable} variant="outline" size="sm" className="text-xs gap-1.5" onClick={() => {
             const tableEl = document.getElementById("report-print-table");
             const reconEl = document.getElementById("report-reconciliation-panel");
             const noteEl = document.getElementById("report-outstanding-note");
@@ -4439,6 +4444,8 @@ function ReportDetail({ report, onBack, monthlySales, kpiData, expenseBreakdown,
           </div>
         );
       })()}
+
+      {report.code === "030" && (salesDetailData.error ? <div role="alert" className="rounded-lg border p-6">Could not load complete sales data. No totals or exports are available.<Button variant="outline" className="ml-3" onClick={() => salesDetailData.refetch()}>Retry</Button></div> : !salesDetailData.data || salesDetailData.isFetching ? <p role="status">Loading complete sales detail…</p> : <CustomerSalesDetail invoices={salesDetailData.data.invoices} customers={salesDetailData.data.customers} inventory={salesDetailData.data.inventory} from={fromDate} to={toDate} />)}
 
       {/* Tax reports */}
       {report.code === "103" && <CNICSalesReport invoices={invoices} customers={customers} inventory={inventory} from={fromDate} to={toDate} />}
