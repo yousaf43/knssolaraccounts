@@ -186,6 +186,7 @@ export type Expense = {
   amount: number;
   paymentMethod: string;
   nominalAccount?: string;
+  cashGivenTo?: string;
   projectName?: string;
 };
 

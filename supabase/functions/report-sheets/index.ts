@@ -4,6 +4,8 @@ import { z } from 'npm:zod@3';
 import { buildSheetSnapshot, buildStockRows, SHEET_ID, type Row } from './model.ts';
 import { writeSheetSnapshot } from './writer.ts';
 import { drainSheetChanges, validSheetWebhook } from './automation.ts';
+import { EXPENSE_SHEET_ID } from './expenses.ts';
+import { writeExpenseSnapshot } from './expenseWriter.ts';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
 const requestSchema = z.discriminatedUnion('action', [
@@ -49,8 +51,8 @@ Deno.serve(async (req) => {
     const gatewayKey = Deno.env.get('LOVABLE_API_KEY');
     const connectionKey = Deno.env.get('GOOGLE_SHEETS_API_KEY');
     if (!gatewayKey || !connectionKey) return json({ error: 'Google Sheets connection needs to be configured.' }, 503);
-    async function gateway(path: string, method = 'GET', body?: unknown) {
-      const response = await fetch(`https://connector-gateway.lovable.dev/google_sheets/v4/spreadsheets/${SHEET_ID}${path}`, {
+    async function gateway(path: string, method = 'GET', body?: unknown, spreadsheetId = SHEET_ID) {
+      const response = await fetch(`https://connector-gateway.lovable.dev/google_sheets/v4/spreadsheets/${spreadsheetId}${path}`, {
         method, headers: { Authorization: `Bearer ${gatewayKey}`, 'X-Connection-Api-Key': connectionKey || '', 'Content-Type': 'application/json' },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
@@ -63,21 +65,26 @@ Deno.serve(async (req) => {
     }
     async function readAll(table: string, columns: string): Promise<Row[]> {
       const rows: Row[] = [];
-      for (let offset = 0; ; offset += 1000) {
+      for (let offset = 0; ;) {
         const { data, error } = await client.from(table).select(columns).eq('company_id', companyId).order('id').range(offset, offset + 999);
         if (error) throw new Error(`Could not read ${table}: ${error.message}`);
         rows.push(...(data || []));
-        if (!data || data.length < 1000) return rows;
+        if (!data?.length) return rows;
+        offset += data.length;
       }
     }
     const sync = async () => {
-    const [invoices, receipts, inventory] = await Promise.all([
+    const [invoices, receipts, inventory, expenses, ledger] = await Promise.all([
       readAll('invoices', 'id,number,customer,date,status,amount,payments,items'),
       readAll('receipts', 'id,invoice_number,customer,amount'),
       readAll('inventory', 'id,name,category,product_type,sale_price,bundle_items,qty,cost_price,sku,model,unique_code,location'),
+      readAll('expenses', 'id,date,category,description,amount,payment_method,cash_given_to,nominal_account'),
+      readAll('ledger_entries', 'id,date,bank,type,amount,description'),
     ]);
     const snapshot = buildSheetSnapshot(invoices, receipts, inventory);
-    return await writeSheetSnapshot(snapshot, buildStockRows(inventory), gateway);
+    const reports = await writeSheetSnapshot(snapshot, buildStockRows(inventory), gateway);
+    const expenseResult = await writeExpenseSnapshot(expenses, ledger, (path, method, body) => gateway(path, method, body, EXPENSE_SHEET_ID));
+    return { ...reports, ...expenseResult };
     };
     if (input.data.action === 'auto-sync') {
       const lease = input.data.lease;

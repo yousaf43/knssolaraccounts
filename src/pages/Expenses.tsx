@@ -252,6 +252,10 @@ export default function Expenses() {
             <div className="md:col-span-2"><Label>Description *</Label><Input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="mt-1" maxLength={200} required /></div>
             <div><Label>Amount *</Label><Input type="number" min={0} step={0.01} value={form.amount} onChange={(e) => setForm({ ...form, amount: Number(e.target.value) })} className="mt-1" required /></div>
             <div className="md:col-span-3">
+              <Label htmlFor="expense-cash-given-to">Cash Given To</Label>
+              <Input id="expense-cash-given-to" value={form.cashGivenTo || ""} onChange={(e) => setForm({ ...form, cashGivenTo: e.target.value })} className="mt-1" maxLength={120} placeholder="Person receiving the cash (optional)" />
+            </div>
+            <div className="md:col-span-3">
               <Label>Nominal Account</Label>
               <Select value={form.nominalAccount || ""} onValueChange={(v) => setForm({ ...form, nominalAccount: v })}>
                 <SelectTrigger className="mt-1"><SelectValue placeholder="Select nominal account (optional)" /></SelectTrigger>
@@ -329,6 +333,7 @@ export default function Expenses() {
               <th className="text-left px-4 py-3 font-medium text-muted-foreground">Date</th>
               <th className="text-left px-4 py-3 font-medium text-muted-foreground">Category</th>
               <th className="text-left px-4 py-3 font-medium text-muted-foreground">Description</th>
+              <th className="text-left px-4 py-3 font-medium text-muted-foreground">Cash Given To</th>
               <th className="text-left px-4 py-3 font-medium text-muted-foreground">Project / Site</th>
               <th className="text-left px-4 py-3 font-medium text-muted-foreground">Nominal Account</th>
               <th className="text-left px-4 py-3 font-medium text-muted-foreground">Payment</th>
@@ -342,6 +347,7 @@ export default function Expenses() {
                 <td className="px-4 py-3 text-muted-foreground">{formatDate(e.date)}</td>
                 <td className="px-4 py-3"><Badge className={`${categoryColors[e.category] || "bg-muted text-muted-foreground"} border-0`}>{e.category}</Badge></td>
                 <td className="px-4 py-3">{e.description}</td>
+                <td className="px-4 py-3">{e.cashGivenTo || "—"}</td>
                 <td className="px-4 py-3">{e.projectName ? <Badge variant="outline" className="text-xs">{e.projectName}</Badge> : <span className="text-muted-foreground text-xs">—</span>}</td>
                 <td className="px-4 py-3 text-muted-foreground text-xs">{e.nominalAccount || "—"}</td>
                 <td className="px-4 py-3 text-muted-foreground">{e.paymentMethod}</td>
