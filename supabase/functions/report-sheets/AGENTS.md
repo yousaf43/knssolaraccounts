@@ -2,3 +2,4 @@
 - Webhook authentication uses a purpose-derived server credential; never expose it or the service key to app users.
 - Stock tab is addressed by its permanent sheet id and only columns A:C below row 3 are written; the user's headings, other columns and tab name stay theirs.
 - Stock tab lists Main Inventory only (location main or empty); Store Inventory rows are excluded. Why: the user's sheet must match the Inventory page.
+- Expense tab rows are owned through the column A marker; only owned or empty slots in A:I are written, column I keeps the sheet's F-G formula, and a month tab decides the month of a mistyped date heading. Why: manual entries and the user's layout must survive every sync.

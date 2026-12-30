@@ -86,3 +86,11 @@ export function newDateRows(date: string, entries: ExpenseEntry[], opening: Shee
   rows.push(['', '', 'CASH ON HAND', '', '', '', '', '', '']);
   return rows;
 }
+// Headings inside a month tab sometimes carry a mistyped month (03-11-2026 in DEC26); the tab decides the month, the heading the day.
+export function monthBlocks(rows: SheetValue[][], title: string): DateBlock[] {
+  const month = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'].indexOf(title.slice(0, 3)) + 1;
+  const prefix = `20${title.slice(3)}-${String(month).padStart(2, '0')}-`;
+  const seen = new Set<string>();
+  return dateBlocks(rows).map(block => ({ ...block, date: month ? prefix + block.date.slice(8) : block.date }))
+    .filter(block => !seen.has(block.date) && !!seen.add(block.date));
+}

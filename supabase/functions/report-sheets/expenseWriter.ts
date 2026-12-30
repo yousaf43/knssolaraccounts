@@ -1,4 +1,4 @@
-import { dateBlocks, entryCells, expenseEntries, EXPENSE_FIRST_DATE, groupEntries, isEmptySlot, isSoftwareRow, monthTitle, newDateRows, type SheetValue } from './expenses.ts';
+import { monthBlocks, entryCells, expenseEntries, EXPENSE_FIRST_DATE, groupEntries, isEmptySlot, isSoftwareRow, monthTitle, newDateRows, type SheetValue } from './expenses.ts';
 
 type Gateway = (path: string, method?: string, body?: unknown) => Promise<any>;
 const cell = (value: SheetValue) => ({ userEnteredValue: typeof value === 'number' ? { numberValue: value } : { stringValue: value } });
@@ -28,7 +28,7 @@ export async function writeExpenseSnapshot(expenses: Record<string, any>[], ledg
     const actualTitle = sheet.properties.title;
     const read = async (): Promise<SheetValue[][]> => (await gateway(`/values/'${actualTitle.replaceAll("'", "''")}'!A:I?valueRenderOption=FORMULA`)).values || [];
     let rows = await read();
-    let blocks = dateBlocks(rows);
+    let blocks = monthBlocks(rows, title);
     const desired = entries.filter(e => monthTitle(e.date) === title);
     const missing = [...new Set(desired.map(e => e.date))].filter(date => !blocks.some(b => b.date === date)).sort();
     if (missing.length) {
@@ -46,7 +46,7 @@ export async function writeExpenseSnapshot(expenses: Record<string, any>[], ledg
       if (end > sheet.properties.gridProperties.rowCount) requests.push({ updateSheetProperties: { properties: { sheetId, gridProperties: { rowCount: end + 100 } }, fields: 'gridProperties.rowCount' } });
       requests.push({ updateCells: { start: { sheetId, rowIndex: rows.length, columnIndex: 0 }, rows: appended.map(values => ({ values: values.map(value => typeof value === 'string' && value.startsWith('=') ? formula(value) : cell(value)) })), fields: 'userEnteredValue' } });
       await gateway(':batchUpdate', 'POST', { requests });
-      rows = await read(); blocks = dateBlocks(rows);
+      rows = await read(); blocks = monthBlocks(rows, title);
     }
     const insertions: { row: number; count: number }[] = [];
     for (const block of blocks.filter(b => b.date >= EXPENSE_FIRST_DATE)) {
@@ -64,7 +64,7 @@ export async function writeExpenseSnapshot(expenses: Record<string, any>[], ledg
         { updateSheetProperties: { properties: { sheetId, gridProperties: { rowCount: sheet.properties.gridProperties.rowCount + rows.length + insertions.reduce((sum, r) => sum + r.count, 0) } }, fields: 'gridProperties.rowCount' } },
         ...insertions.sort((a,b) => b.row - a.row).map(r => ({ insertRange: { range: { sheetId, startRowIndex: r.row, endRowIndex: r.row + r.count, startColumnIndex: 0, endColumnIndex: 9 }, shiftDimension: 'ROWS' } })),
       ] });
-      rows = await read(); blocks = dateBlocks(rows);
+      rows = await read(); blocks = monthBlocks(rows, title);
     }
     const requests: any[] = [];
     const write = (row: number, column: number, values: any[]) => requests.push({ updateCells: { start: { sheetId, rowIndex: row, columnIndex: column }, rows: [{ values }], fields: 'userEnteredValue' } });
@@ -78,8 +78,10 @@ export async function writeExpenseSnapshot(expenses: Record<string, any>[], ledg
         for (let row = group.start; row < group.subtotal; row++) if (isSoftwareRow(rows[row]) || isEmptySlot(rows[row])) slots.push(row);
         for (let i = 0; i < slots.length; i++) {
           const row = slots[i];
-          if (selected[i]) { write(row, 0, entryCells(selected[i]).map(cell)); softwareRows++; }
-          else if (isSoftwareRow(rows[row])) write(row, 0, Array(9).fill('').map(cell));
+          // Column I keeps the sheet's own Cash minus Return formula, as on manual lines.
+          const expense = formula(`=F${row + 1}-G${row + 1}`);
+          if (selected[i]) { write(row, 0, [...entryCells(selected[i]).slice(0, 8).map(cell), expense]); softwareRows++; }
+          else if (isSoftwareRow(rows[row])) write(row, 0, [...Array(8).fill('').map(cell), expense]);
         }
         write(group.subtotal, 8, [formula(`=SUM(I${group.start + 1}:I${group.subtotal})`)]);
       }
