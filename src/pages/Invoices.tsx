@@ -39,6 +39,8 @@ import { createCustomerSearch, tokenize } from "@/lib/search";
 import { useMutation } from "@tanstack/react-query";
 import { isInvoicePinned, pinnedInvoicesFirst, saveInvoicePin } from "@/lib/invoicePins";
 import { Pin, PinOff } from "lucide-react";
+import { useStockAudit } from "@/hooks/useStockAudit";
+import { invoiceStockQty, deductedStatus } from "@/lib/stockAudit";
 
 type LedgerEntry = { id: string; date: string; bank: string; type: "incoming" | "outgoing"; amount: number; description: string; reference: string };
 
@@ -109,6 +111,7 @@ const nextDocNumber = (prefix: string, numbers: (string | undefined)[]) => {
 export default function Invoices() {
   const { formatCurrency, formatDate, settings } = useSettings();
   const { log } = useActivityLog();
+  const saveStockAudit = useStockAudit();
   const { moveToTrash } = useTrash();
   const { data: invoices, upsert: upsertInvoice, remove: removeInvoice, setData: setInvoices } = useInvoicesCloud();
   const { data: salesOrdersAll, upsert: upsertSalesOrder, remove: removeSalesOrder, setData: setSalesOrders } = useSalesOrdersCloud();
@@ -433,21 +436,8 @@ export default function Invoices() {
     const oldQty = isDeductedStatus(previous?.status) ? qtyByItem(previous) : new Map<string, number>();
     const newQty = isDeductedStatus(invoice.status) ? qtyByItem(invoice) : new Map<string, number>();
 
-    const affected = new Set<string>([...oldQty.keys(), ...newQty.keys()]);
-    const stockChanges: { apply: () => Promise<void>; undo: () => Promise<void> }[] = [];
-    for (const itemId of affected) {
-      // Positive delta = give stock back, negative = take stock out
-      const delta = (oldQty.get(itemId) || 0) - (newQty.get(itemId) || 0);
-      if (delta === 0) continue;
-      const invItem = inventory.find((i) => i.id === itemId);
-      if (!invItem || !isStockTrackedItem(invItem)) continue;
-      stockChanges.push({
-        apply: () => upsertInventory({ ...invItem, qty: invItem.qty + delta }),
-        undo: () => upsertInventory(invItem),
-      });
-    }
-
-    await saveWithRollback(stockChanges, () => upsertInvoice(invoice));
+    await saveStockAudit(invoice, inventory, oldQty, newQty, upsertInventory, () => upsertInvoice(invoice),
+      isDeductedStatus(invoice.status) && (!previous || JSON.stringify(previous.items) !== JSON.stringify(invoice.items) || !isDeductedStatus(previous.status)));
     invoiceSaved = true;
     if (previous && isDeductedStatus(previous.status) && !isDeductedStatus(invoice.status)) {
       toast.info(`Stock restored for ${invoice.number}`);
@@ -499,22 +489,17 @@ export default function Invoices() {
 
   // Approve Invoice → Deduct inventory stock
   const handleApproveInvoice = async (inv: Invoice) => {
-    for (const [itemId, qty] of expandStockQty(inv.items, inventory)) {
-      const invItem = inventory.find((i) => i.id === itemId);
-      if (invItem) await upsertInventory({ ...invItem, qty: invItem.qty - qty });
-    }
-    await upsertInvoice({ ...inv, status: "approved" });
+    if (deductedStatus(inv.status)) return;
+    const approved = { ...inv, status: "approved" as const };
+    try {
+      await saveStockAudit(approved, inventory, invoiceStockQty(inv, inventory), invoiceStockQty(approved, inventory), upsertInventory, () => upsertInvoice(approved));
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Approval failed. Check stock before retrying."); return; }
     await log("edit", "invoice", inv.id, inv.number, `Approved — inventory deducted`);
     toast.success(`${inv.number} approved — stock deducted`);
   };
 
   // Return Sale Invoice → Restore inventory stock + create return invoice
   const handleReturnInvoice = async (inv: Invoice) => {
-    // Restore inventory stock (bundles expand into their components)
-    for (const [itemId, qty] of expandStockQty(inv.items, inventory)) {
-      const invItem = inventory.find((i) => i.id === itemId);
-      if (invItem) await upsertInventory({ ...invItem, qty: invItem.qty + qty });
-    }
     // Create return credit note
     const returnInvoice: Invoice = {
       id: crypto.randomUUID(),
@@ -531,7 +516,7 @@ export default function Invoices() {
       isReturn: true,
       projectName: inv.projectName,
     };
-    await upsertInvoice(returnInvoice);
+    await saveStockAudit(returnInvoice, inventory, expandStockQty(inv.items, inventory), new Map(), upsertInventory, () => upsertInvoice(returnInvoice));
     // Mark original as returned
     await upsertInvoice({ ...inv, status: "returned" });
     // Create outgoing ledger entry for refund
@@ -562,12 +547,6 @@ export default function Invoices() {
     const { originalInvoice, returnType, returnItems: retItems, exchangeItems: exchItems, refundAmount, refundMethod, notes: retNotes } = data;
     const retNumber = nextDocNumber("RET", invoices.filter(i => i.isReturn).map(i => i.number));
 
-    // 1. Restore stock for returned items (bundles expand into their components)
-    for (const [itemId, qty] of expandStockQty(retItems, inventory, (l) => (l as typeof retItems[number]).returnQty)) {
-      const invItem = inventory.find((i) => i.id === itemId);
-      if (invItem) await upsertInventory({ ...invItem, qty: invItem.qty + qty });
-    }
-
     // Calculate return value
     const returnValue = retItems.reduce((s, ri) => s + ri.returnQty * ri.rate, 0);
 
@@ -593,7 +572,8 @@ export default function Invoices() {
       isReturn: true,
       projectName: originalInvoice.projectName,
     };
-    await upsertInvoice(returnInvoice);
+    await saveStockAudit(returnInvoice, inventory,
+      expandStockQty(retItems, inventory, (line) => (line as typeof retItems[number]).returnQty), new Map(), upsertInventory, () => upsertInvoice(returnInvoice));
 
     // 3. Check if all items are fully returned → mark original as returned
     const allItemsReturned = originalInvoice.items.every((origItem, idx) => {
@@ -619,12 +599,7 @@ export default function Invoices() {
         notes: `Exchange against ${originalInvoice.number} (${retNumber})`,
         projectName: originalInvoice.projectName,
       };
-      // Deduct stock for exchange items (bundles expand into their components)
-      for (const [itemId, qty] of expandStockQty(exchItems, inventory)) {
-        const invItem = inventory.find((i) => i.id === itemId);
-        if (invItem) await upsertInventory({ ...invItem, qty: invItem.qty - qty });
-      }
-      await upsertInvoice(exchInvoice);
+      await saveStockAudit(exchInvoice, inventory, new Map(), expandStockQty(exchItems, inventory), upsertInventory, () => upsertInvoice(exchInvoice));
       await log("create", "invoice", exchInvoice.id, exchInvoice.number, `Exchange invoice from ${originalInvoice.number}`);
     }
 
@@ -672,16 +647,7 @@ export default function Invoices() {
   const handleApproveSO = async (so: SalesOrder) => {
     // Stock leaves during conversion, so the invoice is saved as approved (never deducted twice).
     const newInvoice = invoiceFromSalesOrder(so, nextDocNumber("INV", invoices.map(i => i.number)), new Date().toISOString().split("T")[0]);
-    const stockChanges: { apply: () => Promise<void>; undo: () => Promise<void> }[] = [];
-    for (const [itemId, qty] of expandStockQty(so.items, inventory)) {
-      const invItem = inventory.find((inv) => inv.id === itemId);
-      if (!invItem) continue;
-      stockChanges.push({
-        apply: () => upsertInventory({ ...invItem, qty: invItem.qty - qty }),
-        undo: () => upsertInventory(invItem),
-      });
-    }
-    await saveWithRollback(stockChanges, () => upsertInvoice(newInvoice));
+    await saveStockAudit(newInvoice, inventory, new Map(), expandStockQty(so.items, inventory), upsertInventory, () => upsertInvoice(newInvoice));
     if (so.advancePayment && so.advancePayment > 0) {
       const newReceipt: Receipt = {
         id: crypto.randomUUID(),

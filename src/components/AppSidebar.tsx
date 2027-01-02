@@ -37,6 +37,7 @@ const allNavItems = [
   { title: "Purchases", url: "/purchases", icon: Truck, roles: ["admin", "accountant"] },
   { title: "Expenses", url: "/expenses", icon: Receipt, roles: ["admin", "accountant"] },
   { title: "Inventory", url: "/inventory", icon: Package, roles: ["admin", "accountant"] },
+  { title: "Stock Deduct Log", url: "/stock-deduct-log", icon: History, roles: ["admin", "accountant"] },
   { title: "Accounts", url: "/accounts", icon: Landmark, roles: ["admin", "accountant"] },
   { title: "Assets", url: "/assets", icon: Building2, roles: ["admin", "accountant"] },
   { title: "HR", url: "/hr", icon: UserCog, roles: ["admin", "accountant"] },

@@ -21,9 +21,11 @@ import {
 import { toast } from "sonner";
 import { isStockTrackedItem } from "@/lib/oldBalance";
 import { invoiceFromSalesOrder } from "@/lib/salesOrderInvoice";
+import { useStockAudit } from "@/hooks/useStockAudit";
 
 export default function CompletedSites() {
   const { log } = useActivityLog();
+  const saveStockAudit = useStockAudit();
   const { formatCurrency, formatDate } = useSettings();
   const { data: inventoryAll, upsert: upsertInv, loading: invLoading } = useInventoryCloud();
   const { data: salesOrdersAll, upsert: upsertSO, remove: removeSO, loading: soLoading } = useSalesOrdersCloud();
@@ -104,15 +106,10 @@ export default function CompletedSites() {
       new Date().toISOString().split("T")[0],
       `Converted from ${so.number} (Completed Project)`,
     );
-    await upsertInvoice(newInvoice);
-
-    // Deduct MAIN inventory (expand bundles)
     const totals = totalsFor(so.items || []);
-    for (const [id, qty] of totals) {
-      const inv = mainInventory.find((i) => i.id === id);
-      if (!inv || !isStockTrackedItem(inv)) continue;
-      await upsertInv({ ...inv, qty: Math.max(0, (inv.qty || 0) - qty) });
-    }
+    // Preserve this path's existing zero floor and log the quantity actually changed.
+    const applied = new Map([...totals].map(([id, qty]) => [id, Math.min(qty, Math.max(0, mainInventory.find(item => item.id === id)?.qty || 0))]));
+    await saveStockAudit(newInvoice, mainInventory, new Map(), applied, upsertInv, () => upsertInvoice(newInvoice));
 
     if (so.advancePayment && so.advancePayment > 0) {
       const newReceipt: Receipt = {

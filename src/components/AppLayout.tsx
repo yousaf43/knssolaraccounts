@@ -21,6 +21,7 @@ import Customers from "@/pages/Customers";
 import Purchases from "@/pages/Purchases";
 import Expenses from "@/pages/Expenses";
 import Inventory from "@/pages/Inventory";
+import StockDeductLog from "@/pages/StockDeductLog";
 import Accounts from "@/pages/Accounts";
 import Assets from "@/pages/Assets";
 import Reports from "@/pages/Reports";
@@ -46,6 +47,7 @@ const KEEP_ALIVE_PAGES: KeepAlivePage[] = [
   { path: "/purchases", element: <Purchases />, adminOnly: true },
   { path: "/expenses", element: <Expenses />, adminOnly: true },
   { path: "/inventory", element: <Inventory />, adminOnly: true },
+  { path: "/stock-deduct-log", element: <StockDeductLog />, adminOnly: true },
   { path: "/accounts", element: <Accounts />, adminOnly: true },
   { path: "/assets", element: <Assets />, adminOnly: true },
   { path: "/reports", element: <Reports />, adminOnly: true },
